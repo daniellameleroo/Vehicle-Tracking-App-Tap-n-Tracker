@@ -1,0 +1,44 @@
+services:
+  db:
+    image: postgis/postgis:17-3.5
+    platform: linux/amd64
+    environment:
+      POSTGRES_USER: postgres
+      POSTGRES_PASSWORD: postgres
+      POSTGRES_DB: car_tracking
+    ports:
+      - "5433:5432"
+    volumes:
+      - ./ETL/scriptproyecto.sql:/docker-entrypoint-initdb.d/01-schema.sql:ro
+      - pgdata:/var/lib/postgresql/data
+    healthcheck:
+      test: ["CMD-SHELL", "pg_isready -U postgres -d car_tracking"]
+      interval: 2s
+      retries: 30
+
+  etl:
+    build: .
+    profiles: ["tools"]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:postgres@db:5432/car_tracking}
+    volumes:
+      - ./data:/data:ro
+    command: ["python", "ETL/main.py", "--replace-data"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+  validate:
+    build: .
+    profiles: ["tools"]
+    environment:
+      DATABASE_URL: ${DATABASE_URL:-postgresql://postgres:postgres@db:5432/car_tracking}
+    volumes:
+      - ./data:/data:ro
+    command: ["python", "validation/validate.py", "--data", "/data"]
+    depends_on:
+      db:
+        condition: service_healthy
+
+volumes:
+  pgdata:

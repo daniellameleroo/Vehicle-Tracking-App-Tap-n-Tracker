@@ -33,7 +33,10 @@ BATCH_SIZE = 1000
 
 
 def get_connection():
+    database_url = os.environ.get("DATABASE_URL")
     try:
+        if database_url:
+            return psycopg2.connect(database_url)
         conn = psycopg2.connect(
             host="localhost",
             database="your_database_name",
@@ -44,6 +47,7 @@ def get_connection():
         return conn
     except Exception as error:
         print(f"Error connecting to database: {error}")
+        raise
 
 
 def read_parquet(path):
@@ -59,7 +63,7 @@ def insert_rows(cursor, table_name, columns, rows):
 
     value_sql = sql.SQL(", ").join(
         sql.SQL("ST_GeomFromEWKB(decode(%s, 'hex'))")
-        if column in GEOMETRY_COLUMNS
+        if column in GEOMETRY_COLUMNS.get(table_name, set())
         else sql.Placeholder()
         for column in columns
     )
@@ -99,9 +103,10 @@ def prepare_geometry(value):
 def main():
     parser = argparse.ArgumentParser()
     parser.add_argument("--replace-data", action="store_true")
+    parser.add_argument("--data", default=os.environ.get("DATA_DIR"), help="folder with the Parquet files")
     args = parser.parse_args()
 
-    folder_path = input("Enter path for folder with Parquet files: ")
+    folder_path = args.data or input("Enter path for folder with Parquet files: ")
     data_folder = Path(folder_path)
 
     with get_connection() as conn:
@@ -114,6 +119,7 @@ def main():
                 file_path = data_folder / f"{table_name}.parquet"
                 columns, rows = read_parquet(file_path)
                 insert_rows(cursor, table_name, columns, rows)
+                print(f"{table_name}: {len(rows)} rows")
 
 
 
