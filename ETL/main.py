@@ -4,6 +4,9 @@ import os
 import pyarrow.parquet as pq
 import psycopg2
 from psycopg2 import sql
+from dotenv import load_dotenv
+
+load_dotenv()
 
 
 # Order for table loading to respect foreign keys
