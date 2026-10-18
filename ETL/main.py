@@ -4,9 +4,12 @@ import os
 import pyarrow.parquet as pq
 import psycopg2
 from psycopg2 import sql
+from dotenv import load_dotenv
+
+load_dotenv()
 
 
-
+# Order for table loading to respect foreign keys
 TABLES_IN_ORDER = [
     "vehicle_kind",
     "fuel_type",
@@ -21,6 +24,7 @@ TABLES_IN_ORDER = [
     "trip",
 ]
 
+# Columns with EWKB geometry strings
 GEOMETRY_COLUMNS = {
     "location_ping": {"geom"},
     "road_segment": {"geom"},
@@ -32,24 +36,18 @@ BATCH_SIZE = 1000
 
 
 
+# Connect to database using url
 def get_connection():
     database_url = os.environ.get("DATABASE_URL")
-    try:
-        if database_url:
-            return psycopg2.connect(database_url)
-        conn = psycopg2.connect(
-            host="localhost",
-            database="your_database_name",
-            user="postgres",
-            password="your_password",
-            port="5432"  # 5432 is the default PostgreSQL port
-        )
-        return conn
-    except Exception as error:
-        print(f"Error connecting to database: {error}")
-        raise
+    print(database_url)
+
+    if not database_url:
+        raise ValueError("DATABASE_URL is not set. Please configure .env file.")            
+            
+    return psycopg2.connect(database_url)
 
 
+# Reads parquet files. Returns column names as 'columns' and records as 'rows'
 def read_parquet(path):
     table = pq.read_table(path)
     columns = table.column_names
@@ -58,9 +56,12 @@ def read_parquet(path):
     return columns, rows
 
 
+# Inserts table data into connected database
 def insert_rows(cursor, table_name, columns, rows):
     column_sql = sql.SQL(", ").join(sql.Identifier(column) for column in columns)
 
+    # %s is used as a parameter placeholder for ordinary colums
+    # Geometry columns use PostGIS functions to decode EWKB hexadecimal
     value_sql = sql.SQL(", ").join(
         sql.SQL("ST_GeomFromEWKB(decode(%s, 'hex'))")
         if column in GEOMETRY_COLUMNS.get(table_name, set())
@@ -72,6 +73,7 @@ def insert_rows(cursor, table_name, columns, rows):
         sql.Identifier(table_name), column_sql, value_sql,
     )
 
+    # Insert in small batches to avoid one big database operation
     for start in range(0, len(rows), BATCH_SIZE):
         batch = rows[start : start + BATCH_SIZE]
         parameters = []
@@ -82,9 +84,6 @@ def insert_rows(cursor, table_name, columns, rows):
             for column in columns:
                 value = row[column]
 
-                if column in GEOMETRY_COLUMNS.get(table_name, set()):
-                    value = prepare_geometry(value)
-
                 values.append(value)
 
             parameters.append(tuple(values))
@@ -92,18 +91,16 @@ def insert_rows(cursor, table_name, columns, rows):
         cursor.executemany(insert_sql, parameters)
 
 
-def prepare_geometry(value):
-    if value is None:
-        return None
-
-    return value
-
-
 
 def main():
     parser = argparse.ArgumentParser()
+
+    # Clear listed tables before loading data
+    # CASCADE may also truncate tables that reference these tables
     parser.add_argument("--replace-data", action="store_true")
+
     parser.add_argument("--data", default=os.environ.get("DATA_DIR"), help="folder with the Parquet files")
+    
     args = parser.parse_args()
 
     folder_path = args.data or input("Enter path for folder with Parquet files: ")
@@ -125,27 +122,3 @@ def main():
 
 if __name__ == "__main__":
     main()
-
-
-
-# # Establish connection
-# try:
-#     with psycopg2.connect(
-#         host="localhost",
-#         database="your_database_name",
-#         user="postgres",
-#         password="your_password",
-#         port="5432"  # 5432 is the default PostgreSQL port
-#     ) as conn:
-        
-#         # Create a cursor to execute SQL commands
-#         with conn.cursor() as cursor:
-#             # Execute a simple test query
-#             cursor.execute("SELECT version();")
-            
-#             # Fetch and print the result
-#             db_version = cursor.fetchone()
-#             print(f"Connected successfully! PostgreSQL version: {db_version}")
-
-# except Exception as error:
-#     print(f"Error connecting to database: {error}")
