@@ -1,0 +1,35 @@
+from dao.vehicles import VehicleDAO, Vehicle
+from utils.utils import get_current_timestamp, format_rfc3339
+from fastapi import HTTPException, Request
+from fastapi.exceptions import RequestValidationError
+from fastapi.responses import JSONResponse
+
+
+async def validate_payload_format(request: Request, exc: RequestValidationError):
+    return JSONResponse(
+        status_code=400,
+        content={"detail": "Malformed JSON or invalid payload shape."}
+    )
+
+
+class VehicleHandler:
+    def create_vehicle(self, new_vehicle : Vehicle):
+        dao = VehicleDAO()
+
+        if not dao.vehicle_type_exists(new_vehicle.vehicle_type_id) or not dao.vehicle_status_exists(new_vehicle.vehicle_status_id):
+            raise HTTPException(
+                status_code = 404,
+                detail = "Referenced vehicle_type_id or vehicle_status_id does not exist." 
+            )
+
+        if dao.validate_unique_plate_number(new_vehicle.plate_number):
+            raise HTTPException(
+                status_code = 409,
+                detail = "plate_number already exists." 
+            )
+
+        new_vehicle.created_at = format_rfc3339(get_current_timestamp())
+
+        vehicle_id = dao.create_vehicle(new_vehicle)
+        new_vehicle.vehicle_id = vehicle_id
+        return new_vehicle
