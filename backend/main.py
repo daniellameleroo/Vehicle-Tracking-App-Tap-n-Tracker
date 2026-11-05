@@ -32,9 +32,22 @@ app.add_exception_handler(
 )
 
 
+# 5.1 Vehicle
+
 @app.post("/api/v1/vehicles", status_code=201, response_description="Vehicle was created successfully.")
 async def create_vehicle(new_vehicle: Vehicle):
     return VehicleHandler().create_vehicle(new_vehicle)
+
+@app.get("/api/v1/vehicles", status_code=200, response_description="Vehicle collection returned successfully.")
+async def get_paginated_vehicles(limit: int, offset: int, plate_number: str | None = None, vehicle_status: str | None = None):
+    if plate_number is None and vehicle_status is None:
+        return VehicleHandler().get_paginated_vehicles(limit, offset)
+    elif plate_number is None:
+        return VehicleHandler().get_paginated_vehicles_by_status(limit, offset, vehicle_status)
+    elif vehicle_status is None:
+        return VehicleHandler().get_paginated_vehicles_by_plate(limit, offset, plate_number)
+    else:
+        return VehicleHandler().get_paginated_vehicles_by_status_plate(limit, offset, plate_number, vehicle_status)
 
 
 @app.get("/api/v1/drivers")
