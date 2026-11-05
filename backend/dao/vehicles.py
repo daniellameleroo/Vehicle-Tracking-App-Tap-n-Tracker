@@ -144,7 +144,7 @@ class VehicleDAO:
 
         return vehicles
 
-    def get_paginated_vehicles_by_plate(self, limit: int, offset: int, plate_number: str):
+    def get_paginated_vehicles_by_plate(self, limit: int, offset: int, plate_number: str) -> list[Vehicle]:
         conn = self.pool.getconn()
         cursor = conn.cursor(cursor_factory=DictCursor)
 
@@ -163,7 +163,7 @@ class VehicleDAO:
 
         return vehicles
 
-    def get_paginated_vehicles_by_status_plate(self, limit: int, offset: int, plate_number: str, status: str):
+    def get_paginated_vehicles_by_status_plate(self, limit: int, offset: int, plate_number: str, status: str) -> list[Vehicle]:
         conn = self.pool.getconn()
         cursor = conn.cursor(cursor_factory=DictCursor)
 
@@ -186,3 +186,18 @@ class VehicleDAO:
         self.pool.putconn(conn)
 
         return vehicles
+
+    def get_vehicle_by_id(self, vehicle_id) -> Optional[Vehicle]:
+        conn = self.pool.getconn()
+        cursor = conn.cursor(cursor_factory=DictCursor)
+
+        query = """
+                select * from vehicle where vehicle_id = %s;
+                """
+        cursor.execute(query, (vehicle_id,))
+        vehicle = cursor.fetchone()
+
+        cursor.close()
+        self.pool.putconn(conn)
+
+        return dict(vehicle) if vehicle is not None else None
