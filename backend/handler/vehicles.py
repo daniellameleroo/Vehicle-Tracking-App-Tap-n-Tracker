@@ -49,3 +49,7 @@ class VehicleHandler:
     def get_paginated_vehicles_by_status_plate(self, limit: int, offset: int, plate_number: str, vehicle_status: str):
         dao = VehicleDAO()
         return dao.get_paginated_vehicles_by_status_plate(limit, offset, plate_number, vehicle_status)
+
+    def get_vehicle_by_id(self, vehicle_id):
+        dao = VehicleDAO()
+        return dao.get_vehicle_by_id(vehicle_id)

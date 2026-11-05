@@ -49,6 +49,10 @@ async def get_paginated_vehicles(limit: int, offset: int, plate_number: str | No
     else:
         return VehicleHandler().get_paginated_vehicles_by_status_plate(limit, offset, plate_number, vehicle_status)
 
+@app.get("/api/v1/vehicles/{vehicle_id}", status_code=200, response_description="Vehicle returned successfully.")
+async def get_vehicle_by_id(vehicle_id: int):
+    return VehicleHandler().get_vehicle_by_id(vehicle_id)
+
 
 @app.get("/api/v1/drivers")
 async def get_drivers(
