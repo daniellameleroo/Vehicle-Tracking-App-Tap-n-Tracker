@@ -4,6 +4,7 @@ from pydantic import BaseModel, Field, field_validator
 from typing import Optional
 from psycopg2.extras import DictCursor
 from psycopg2.pool import SimpleConnectionPool
+from datetime import datetime
 
 
 class Vehicle(BaseModel):
@@ -14,7 +15,7 @@ class Vehicle(BaseModel):
     make : Optional[str] | None = None
     model : Optional[str] | None = None
     year : int = Field(ge=1950, le=2100)
-    created_at : Optional[str] | None = None # VALIDATE TIMESTAMP DATATYPE
+    created_at : Optional[datetime] | None = None # VALIDATE TIMESTAMP DATATYPE
 
     @field_validator("plate_number")
     @classmethod
@@ -102,3 +103,86 @@ class VehicleDAO:
         self.pool.putconn(conn)
 
         return vehicle_id
+
+    def get_paginated_vehicles(self, limit: int, offset: int) -> list[Vehicle]:
+        conn = self.pool.getconn()
+        cursor = conn.cursor(cursor_factory=DictCursor)
+
+        query = """
+                select * from vehicle limit %(limit)s offset %(offset)s;
+                """
+        cursor.execute(query, {"limit": limit, "offset": offset})
+        vehicles : list[Vehicle] = []
+        for row in cursor:
+            vehicles.append(Vehicle(**row))
+
+        cursor.close()
+        self.pool.putconn(conn)
+
+        return vehicles
+
+    def get_paginated_vehicles_by_status(self, limit: int, offset: int, status: str) -> list[Vehicle]:
+        conn = self.pool.getconn()
+        cursor = conn.cursor(cursor_factory=DictCursor)
+
+        query = """
+                select vehicle_id, plate_number, make, model, year, vehicle_type_id, vehicle.vehicle_status_id, created_at 
+                from vehicle 
+                inner join vehicle_status 
+                on vehicle.vehicle_status_id = vehicle_status.vehicle_status_id 
+                where vehicle_status.name = %(status)s 
+                limit %(limit)s 
+                offset %(offset)s;
+                """
+        cursor.execute(query, {"status": status, "limit": limit, "offset": offset})
+        vehicles : list[Vehicle] = []
+        for row in cursor:
+            vehicles.append(Vehicle(**row))
+
+        cursor.close()
+        self.pool.putconn(conn)
+
+        return vehicles
+
+    def get_paginated_vehicles_by_plate(self, limit: int, offset: int, plate_number: str):
+        conn = self.pool.getconn()
+        cursor = conn.cursor(cursor_factory=DictCursor)
+
+        query = """
+                select * from vehicle 
+                where plate_number like '%%' || %(plate_number)s || '%%' 
+                limit %(limit)s offset %(offset)s;
+                """
+        cursor.execute(query, {"plate_number": plate_number, "limit": limit, "offset": offset})
+        vehicles : list[Vehicle] = []
+        for row in cursor:
+            vehicles.append(Vehicle(**row))
+
+        cursor.close()
+        self.pool.putconn(conn)
+
+        return vehicles
+
+    def get_paginated_vehicles_by_status_plate(self, limit: int, offset: int, plate_number: str, status: str):
+        conn = self.pool.getconn()
+        cursor = conn.cursor(cursor_factory=DictCursor)
+
+        query = """
+                select vehicle_id, plate_number, make, model, year, vehicle_type_id, vehicle.vehicle_status_id, created_at 
+                from vehicle 
+                inner join vehicle_status 
+                on vehicle.vehicle_status_id = vehicle_status.vehicle_status_id 
+                where vehicle_status.name = %(status)s 
+                and plate_number like '%%' || %(plate_number)s || '%%'
+                limit %(limit)s 
+                offset %(offset)s;
+                """
+        cursor.execute(query, {"status": status, "plate_number": plate_number, "limit": limit, "offset": offset})
+        vehicles : list[Vehicle] = []
+        for row in cursor:
+            vehicles.append(Vehicle(**row))
+
+        cursor.close()
+        self.pool.putconn(conn)
+
+        return vehicles
