@@ -4,7 +4,7 @@ from fastapi import FastAPI, Path, Query, HTTPException
 from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
-from dao.vehicles import Vehicle
+from dao.vehicles import Vehicle, UpdateVehicle
 from dao.drivers import Driver
 from dao.road_dao import Road, RoadUpdate
 from dao.ping_dao import PingCreate, PingUpdate
@@ -52,6 +52,10 @@ async def get_paginated_vehicles(limit: int, offset: int, plate_number: str | No
 @app.get("/api/v1/vehicles/{vehicle_id}", status_code=200, response_description="Vehicle returned successfully.")
 async def get_vehicle_by_id(vehicle_id: int):
     return VehicleHandler().get_vehicle_by_id(vehicle_id)
+
+@app.put("/api/v1/vehicles/{vehicle_id}", status_code=200, response_description="Vehicle updated successfully.")
+async def update_vehicle(vehicle_id: int, vehicle_data: UpdateVehicle):
+    return VehicleHandler().update_vehicle(vehicle_id, vehicle_data)
 
 
 @app.get("/api/v1/drivers")

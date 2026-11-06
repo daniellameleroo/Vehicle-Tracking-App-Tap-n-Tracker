@@ -1,4 +1,4 @@
-from dao.vehicles import VehicleDAO, Vehicle
+from dao.vehicles import VehicleDAO, Vehicle, UpdateVehicle
 from utils.utils import get_current_timestamp, format_rfc3339
 from fastapi import HTTPException, Request
 from fastapi.exceptions import RequestValidationError
@@ -53,3 +53,31 @@ class VehicleHandler:
     def get_vehicle_by_id(self, vehicle_id):
         dao = VehicleDAO()
         return dao.get_vehicle_by_id(vehicle_id)
+
+    def update_vehicle(self, vehicle_id: int, vehicle_data: UpdateVehicle):
+        dao = VehicleDAO()
+        temp = dao.get_vehicle_by_id(vehicle_id)
+
+        if temp is None:
+            raise HTTPException(
+                status_code=404,
+                detail="vehicle_id or referenced foreign key does not exist."
+            )
+        elif vehicle_data.vehicle_type_id is not None and not dao.vehicle_type_exists(vehicle_data.vehicle_type_id):
+            raise HTTPException(
+                status_code=404,
+                detail="vehicle_id or referenced foreign key does not exist."
+            )
+        elif vehicle_data.vehicle_status_id is not None and not dao.vehicle_status_exists(vehicle_data.vehicle_status_id):
+            raise HTTPException(
+                status_code=404,
+                detail="vehicle_id or referenced foreign key does not exist."
+            )
+        elif dao.validate_unique_plate_number(vehicle_data.plate_number):
+            raise HTTPException(
+                status_code = 409,
+                detail = "Updated plate_number conflicts with another vehicle." 
+            )
+        else:
+            result = dao.update_vehicle(vehicle_id, vehicle_data)
+            return result
