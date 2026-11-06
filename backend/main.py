@@ -5,12 +5,14 @@ from fastapi.exceptions import RequestValidationError
 from dao.vehicles import Vehicle
 from dao.drivers import Driver
 from handler.vehicles import VehicleHandler, validate_payload_format
+from handler.road_handler import router as road_router
 from handler.drivers import DriverHandler
 
 
 MAX_BIGINT = 2**63 - 1
 
 app = FastAPI()
+app.include_router(road_router)
 origins = ['*'] # CHANGE TO REAL ORIGINS
 
 app.add_middleware(
