@@ -279,3 +279,19 @@ class VehicleDAO:
         self.pool.putconn(conn)
         
         return dict(updated_vehicle) if updated_vehicle is not None else None
+
+    def delete_vehicle(self, vehicle_id: int):
+        conn = self.pool.getconn()
+        cursor = conn.cursor(cursor_factory=DictCursor)
+
+        query = """
+                delete from vehicle where vehicle_id = %s;
+                """
+        cursor.execute(query, (vehicle_id,))
+        rows = cursor.rowcount
+        conn.commit()
+
+        cursor.close()
+        self.pool.putconn(conn)
+
+        return rows == 1

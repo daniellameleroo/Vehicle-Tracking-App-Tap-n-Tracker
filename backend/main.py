@@ -44,3 +44,7 @@ async def get_vehicle_by_id(vehicle_id: int):
 @app.put("/api/v1/vehicles/{vehicle_id}", status_code=200, response_description="Vehicle updated successfully.")
 async def update_vehicle(vehicle_id: int, vehicle_data: UpdateVehicle):
     return VehicleHandler().update_vehicle(vehicle_id, vehicle_data)
+
+@app.delete("/api/v1/vehicles/{vehicle_id}", status_code=200, response_description="Vehicle deleted successfully.")
+async def delete_vehicle(vehicle_id: int):
+    return VehicleHandler().delete_vehicle(vehicle_id)
