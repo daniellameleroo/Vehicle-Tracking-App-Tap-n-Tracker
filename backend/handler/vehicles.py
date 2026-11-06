@@ -52,7 +52,12 @@ class VehicleHandler:
 
     def get_vehicle_by_id(self, vehicle_id):
         dao = VehicleDAO()
-        return dao.get_vehicle_by_id(vehicle_id)
+        result = dao.get_vehicle_by_id(vehicle_id)
+
+        if result is None:
+            raise HTTPException(status_code=404, detail="vehicle_id does not exist.")
+        else:
+            return result
 
     def update_vehicle(self, vehicle_id: int, vehicle_data: UpdateVehicle):
         dao = VehicleDAO()
@@ -81,3 +86,15 @@ class VehicleHandler:
         else:
             result = dao.update_vehicle(vehicle_id, vehicle_data)
             return result
+
+    def delete_vehicle(self, vehicle_id: int):
+        dao = VehicleDAO()
+        result = dao.delete_vehicle(vehicle_id)
+
+        if not result:
+            raise HTTPException(
+                status_code=404,
+                detail="vehicle_id does not exist."
+            )
+        else:
+            return {"message": "Part deleted"}
