@@ -148,7 +148,14 @@ class VehicleDAO:
         cursor.close()
         self.pool.putconn(conn)
 
-        return vehicles
+        result = {
+            "items": vehicles,
+            "limit": limit,
+            "offset": offset,
+            "count": len(vehicles)
+        }
+
+        return result
 
     def get_paginated_vehicles_by_status(self, limit: int, offset: int, status: str) -> list[Vehicle]:
         conn = self.pool.getconn()
@@ -171,7 +178,15 @@ class VehicleDAO:
         cursor.close()
         self.pool.putconn(conn)
 
-        return vehicles
+        result = {
+            "items": vehicles,
+            "limit": limit,
+            "offset": offset,
+            "count": len(vehicles),
+            "status filter": status
+        }
+
+        return result
 
     def get_paginated_vehicles_by_plate(self, limit: int, offset: int, plate_number: str) -> list[Vehicle]:
         conn = self.pool.getconn()
@@ -190,7 +205,15 @@ class VehicleDAO:
         cursor.close()
         self.pool.putconn(conn)
 
-        return vehicles
+        result = {
+            "items": vehicles,
+            "limit": limit,
+            "offset": offset,
+            "count": len(vehicles),
+            "plate number filter": plate_number
+        }
+
+        return result
 
     def get_paginated_vehicles_by_status_plate(self, limit: int, offset: int, plate_number: str, status: str) -> list[Vehicle]:
         conn = self.pool.getconn()
@@ -214,7 +237,16 @@ class VehicleDAO:
         cursor.close()
         self.pool.putconn(conn)
 
-        return vehicles
+        result = {
+            "items": vehicles,
+            "limit": limit,
+            "offset": offset,
+            "count": len(vehicles),
+            "plate number filter": plate_number,
+            "status filter": status
+        }
+
+        return result
 
     def get_vehicle_by_id(self, vehicle_id) -> Optional[Vehicle]:
         conn = self.pool.getconn()
