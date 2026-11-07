@@ -1,18 +1,22 @@
+from datetime import datetime
 from typing import Annotated, Optional
-from fastapi import FastAPI, Path, Query
+from fastapi import FastAPI, Path, Query, HTTPException
+from fastapi.responses import JSONResponse
 from fastapi.middleware.cors import CORSMiddleware
 from fastapi.exceptions import RequestValidationError
 from dao.vehicles import Vehicle
 from dao.drivers import Driver
+from dao.road_dao import Road, RoadUpdate
+from dao.ping_dao import PingCreate, PingUpdate
 from handler.vehicles import VehicleHandler, validate_payload_format
-from handler.road_handler import router as road_router
 from handler.drivers import DriverHandler
+from handler.road_handler import RoadHandler
+from handler.ping_handler import PingHandler
 
 
 MAX_BIGINT = 2**63 - 1
 
 app = FastAPI()
-app.include_router(road_router)
 origins = ['*'] # CHANGE TO REAL ORIGINS
 
 app.add_middleware(
@@ -61,3 +65,150 @@ async def update_driver(driver_id: Annotated[int, Path(gt=0)], driver: Driver):
 @app.delete("/api/v1/drivers/{driver_id}")
 async def delete_driver(driver_id: Annotated[int, Path(gt=0)]):
     return DriverHandler().delete_driver(driver_id)
+    
+# ==========================================
+# ROAD SEGMENTS ENDPOINTS
+# ==========================================
+
+# GET all road segments
+@app.get("/api/v1/road-segments")
+def get_all_roads(
+    limit: int = Query(default=20, ge=0),
+    offset: int = Query(default=0, ge=0),
+    name: str | None = None,
+    min_speed_kph: int | None = None,
+    max_speed_kph: int | None = None,
+    bbox: str | None = None
+):
+    parsed_bbox = None
+
+    if bbox is not None and bbox.strip():
+        try:
+            coordinates = bbox.split(",")
+
+            if len(coordinates) != 4:
+                raise ValueError()
+
+            parsed_bbox = tuple(
+                float(value.strip())
+                for value in coordinates
+            )
+
+        except ValueError:
+            raise HTTPException(
+                status_code=400,
+                detail="bbox must contain four numeric values"
+            )
+
+    return RoadHandler().get_all_roads(
+        limit=limit,
+        offset=offset,
+        name=name,
+        min_speed_kph=min_speed_kph,
+        max_speed_kph=max_speed_kph,
+        bbox=parsed_bbox
+    )
+
+
+
+# GET road segments as GeoJSON
+@app.get("/api/v1/road-segments/geojson")
+def get_roads_geojson(
+    limit: int = 15000,
+    offset: int = 0,
+    name: str | None = None,
+    min_speed_kph: int | None = None,
+    max_speed_kph: int | None = None
+):
+    result = RoadHandler().get_roads_geojson(
+        limit=limit,
+        offset=offset,
+        name=name,
+        min_speed_kph=min_speed_kph,
+        max_speed_kph=max_speed_kph
+    )
+
+    return JSONResponse(
+        content=result,
+        media_type="application/geo+json"
+    )
+
+
+# GET road segment by ID
+@app.get("/api/v1/road-segments/{road_id}")
+def get_road_by_id(road_id: int):
+    return RoadHandler().get_road_by_id(road_id)
+
+
+# POST road segment
+@app.post("/api/v1/road-segments", status_code=201)
+def create_road(new_road: Road):
+    return RoadHandler().create_road(new_road)
+
+
+# PUT road segment
+@app.put("/api/v1/road-segments/{road_id}")
+def update_road(road_id: int, road_data: RoadUpdate):
+    return RoadHandler().update_road(road_id, road_data)
+
+
+# DELETE road segment
+@app.delete("/api/v1/road-segments/{road_id}/remove")
+def delete_road(road_id: int):
+    return RoadHandler().delete_road(road_id)
+
+# ==========================================
+# PING SEGMENTS ENDPOINTS
+# ==========================================
+
+@app.get("/api/v1/location-pings")
+def list_location_pings(
+    limit: int = Query(default=100, ge=1, le=1000),
+    offset: int = Query(default=0, ge=0),
+    vehicle_id: int | None = Query(default=None, gt=0),
+    from_ts: datetime | None = None,
+    to_ts: datetime | None = None,
+    min_lon: float | None = None,
+    min_lat: float | None = None,
+    max_lon: float | None = None,
+    max_lat: float | None = None,
+):
+    coords = [min_lon, min_lat, max_lon, max_lat]
+    bbox = None
+    if any(v is not None for v in coords):
+        if any(v is None for v in coords):
+            raise HTTPException(status_code=400, detail="All four bbox coordinates are required")
+        bbox = coords
+    return PingHandler().get_all_pings(
+        limit=limit, offset=offset, vehicle_id=vehicle_id,
+        from_ts=from_ts, to_ts=to_ts, bbox=bbox,
+    )
+
+
+@app.get("/api/v1/location-pings/{ping_id}")
+def get_location_ping(ping_id: int):
+    return PingHandler().get_ping_by_id(ping_id)
+
+
+@app.post("/api/v1/location-pings", status_code=201)
+def create_location_ping(new_ping: PingCreate):
+    return PingHandler().create_ping(new_ping)
+
+
+@app.put("/api/v1/location-pings/{ping_id}")
+def update_location_ping(ping_id: int, ping_data: PingUpdate):
+    return PingHandler().update_ping(ping_id, ping_data)
+
+
+@app.delete("/api/v1/location-pings/{ping_id}")
+def delete_location_ping(ping_id: int):
+    return PingHandler().delete_ping(ping_id)
+
+
+@app.get("/api/v1/vehicles/{vehicle_id}/pings")
+def get_vehicle_pings(
+    vehicle_id: int,
+    limit: int = Query(default=100, ge=1, le=1000),
+    offset: int = Query(default=0, ge=0),
+):
+    return PingHandler().get_vehicle_pings(vehicle_id, limit=limit, offset=offset)
