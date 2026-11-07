@@ -1,175 +1,434 @@
-"""Road Segment DAO. Requires the database identity migration to be applied.
+from contextlib import contextmanager
+from datetime import datetime
+from threading import Lock
+from typing import Literal
 
-SQL is deliberately qualified with public until the team's projectfall2026 migration.
-"""
+from config.dbconfig import PG_DB_CONFIG, POOL_CONFIG
+from psycopg2.extras import DictCursor
+from psycopg2.pool import SimpleConnectionPool
+from pydantic import BaseModel, Field, field_validator
 
-import json
+# Temporary location of the global geometry module.
+# Update this import when the team decides its final location.
+from utils.geometry import GeometryUtils
 
-import psycopg
-from psycopg import sql
 
+# ==========================================
+# PYDANTIC MODELS
+# ==========================================
+
+class Road(BaseModel):
+    road_id: int | None = None
+    name: str = Field(min_length=1)
+    speed_limit_kph: int | None = Field(default=None, ge=0)
+    is_oneway: bool = False
+    direction: Literal["both", "forward"] = "both"
+    geom: dict
+    created_at: datetime | None = None
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value):
+        if not value.strip():
+            raise ValueError("name cannot be empty")
+        return value
+
+    @field_validator("geom")
+    @classmethod
+    def validate_geometry(cls, value):
+        return GeometryUtils.validate_linestring(value)
+
+
+class RoadUpdate(BaseModel):
+    name: str | None = Field(default=None, min_length=1)
+    speed_limit_kph: int | None = Field(default=None, ge=0)
+    is_oneway: bool | None = None
+    direction: Literal["both", "forward"] | None = None
+    geom: dict | None = None
+
+    @field_validator("name")
+    @classmethod
+    def validate_name(cls, value):
+        if value is not None and not value.strip():
+            raise ValueError("name cannot be empty")
+        return value
+
+    @field_validator("geom")
+    @classmethod
+    def validate_geometry(cls, value):
+        if value is None:
+            raise ValueError("geom cannot be null")
+        return GeometryUtils.validate_linestring(value)
+
+
+# ==========================================
+# ROAD DAO
+# ==========================================
 
 class RoadDAO:
-    def __init__(self, database_url):
-        self.database_url = database_url
+
+    # Shared database connection pool
+    _pool = None
+    _pool_lock = Lock()
+
+    _FULL_ROAD_COLUMNS = """
+        road_id,
+        name,
+        speed_limit_kph,
+        is_oneway,
+        direction,
+        ST_AsGeoJSON(geom) AS geom,
+        created_at
+    """
+
+    def __init__(self):
+        # Initialize the shared pool only once.
+        with RoadDAO._pool_lock:
+            if RoadDAO._pool is None:
+                RoadDAO._pool = SimpleConnectionPool(
+                    POOL_CONFIG["minconn"],
+                    POOL_CONFIG["maxconn"],
+                    **PG_DB_CONFIG
+                )
+
+        self.pool = RoadDAO._pool
+
+    # ==========================================
+    # CONNECTION MANAGEMENT
+    # ==========================================
+
+    @contextmanager
+    def _cursor(self):
+        # SimpleConnectionPool is not thread-safe.
+        # Protect connection checkout and return.
+        with RoadDAO._pool_lock:
+            conn = self.pool.getconn()
+
+        cursor = None
+
+        try:
+            cursor = conn.cursor(cursor_factory=DictCursor)
+
+            yield cursor
+
+            conn.commit()
+
+        except Exception:
+            conn.rollback()
+            raise
+
+        finally:
+            if cursor is not None:
+                cursor.close()
+
+            with RoadDAO._pool_lock:
+                self.pool.putconn(conn)
+
+    # ==========================================
+    # CONVERT DATABASE ROW TO MODEL
+    # ==========================================
 
     @staticmethod
     def _full_road(row):
         if row is None:
             return None
-        return {
-            "road_id": row[0],
-            "name": row[1],
-            "speed_limit_kph": row[2],
-            "is_oneway": row[3],
-            "direction": row[4],
-            "geom": json.loads(row[5]) if row[5] else None,
-            "created_at": row[6].isoformat() + "Z" if row[6] else None,
-        }
 
-    _FULL_ROAD_COLUMNS = """
-        road_id, name, speed_limit_kph, is_oneway, direction,
-        ST_AsGeoJSON(geom), created_at
-    """
+        return Road(
+            road_id=row["road_id"],
+            name=row["name"],
+            speed_limit_kph=row["speed_limit_kph"],
+            is_oneway=row["is_oneway"],
+            direction=row["direction"],
+            geom=GeometryUtils.decode_geometry(row["geom"]),
+            created_at=row["created_at"]
+        )
 
-    def get_road_by_id(self, road_id):
+    # ==========================================
+    # GET ROAD BY ID
+    # ==========================================
+
+    def get_road_by_id(self, road_id: int) -> Road | None:
+
         query = f"""
-            SELECT road_id, name, speed_limit_kph, ST_AsGeoJSON(geom), created_at
+            SELECT {self._FULL_ROAD_COLUMNS}
             FROM public.road_segment
             WHERE road_id = %s
         """
-        with psycopg.connect(self.database_url) as conn:
-            with conn.cursor() as cur:
-                cur.execute(query, (road_id,))
-                row = cur.fetchone()
-        if row is None:
-            return None
-        return {
-            "road_id": row[0],
-            "name": row[1],
-            "speed_limit_kph": row[2],
-            "geom": json.loads(row[3]) if row[3] else None,
-            "created_at": row[4].isoformat() + "Z" if row[4] else None,
-        }
 
-    def _filtered_roads(self, limit, offset, name, min_speed_kph, max_speed_kph, bbox=None, *, geojson=False):
+        with self._cursor() as cursor:
+            cursor.execute(query, (road_id,))
+            row = cursor.fetchone()
+
+        return self._full_road(row)
+
+    # ==========================================
+    # FILTER ROADS
+    # ==========================================
+
+    def _filtered_roads(
+        self,
+        limit,
+        offset,
+        name,
+        min_speed_kph,
+        max_speed_kph,
+        bbox=None,
+        *,
+        geojson=False
+    ):
+
         conditions = []
         params = []
+
         if name:
             conditions.append("name ILIKE %s")
             params.append(f"%{name}%")
+
         if min_speed_kph is not None:
             conditions.append("speed_limit_kph >= %s")
             params.append(min_speed_kph)
+
         if max_speed_kph is not None:
             conditions.append("speed_limit_kph <= %s")
             params.append(max_speed_kph)
+
         if bbox is not None:
             if geojson:
-                raise ValueError("GeoJSON endpoint does not accept bbox")
-            conditions.append("ST_Intersects(geom, ST_MakeEnvelope(%s, %s, %s, %s, 4326))")
-            params.extend(bbox)
-        where = " WHERE " + " AND ".join(conditions) if conditions else ""
-        cols = self._FULL_ROAD_COLUMNS if geojson else "road_id, name, speed_limit_kph, created_at"
-        with psycopg.connect(self.database_url) as conn:
-            with conn.cursor() as cur:
-                cur.execute("SELECT COUNT(*) FROM public.road_segment" + where, params)
-                total = cur.fetchone()[0]
-                cur.execute(
-                    "SELECT " + cols + " FROM public.road_segment" + where +
-                    " ORDER BY road_id LIMIT %s OFFSET %s",
-                    params + [limit, offset],
+                raise ValueError(
+                    "GeoJSON endpoint does not accept bbox"
                 )
-                rows = cur.fetchall()
+
+            conditions.append("""
+                ST_Intersects(
+                    geom,
+                    ST_MakeEnvelope(%s, %s, %s, %s, 4326)
+                )
+            """)
+
+            params.extend(bbox)
+
+        where = (
+            " WHERE " + " AND ".join(conditions)
+            if conditions else ""
+        )
+
+        columns = (
+            self._FULL_ROAD_COLUMNS
+            if geojson else
+            "road_id, name, speed_limit_kph, created_at"
+        )
+
+        with self._cursor() as cursor:
+
+            cursor.execute(
+                "SELECT COUNT(*) FROM public.road_segment" + where,
+                tuple(params)
+            )
+            total = cursor.fetchone()[0]
+
+            query = (
+                "SELECT " + columns +
+                " FROM public.road_segment" +
+                where +
+                " ORDER BY road_id LIMIT %s OFFSET %s"
+            )
+
+            cursor.execute(
+                query,
+                tuple(params + [limit, offset])
+            )
+
+            rows = cursor.fetchall()
+
         return rows, total
 
-    def get_all_roads(self, limit=20, offset=0, name=None,
-                      min_speed_kph=None, max_speed_kph=None, bbox=None):
-        rows, total = self._filtered_roads(limit, offset, name, min_speed_kph, max_speed_kph, bbox)
+    # ==========================================
+    # GET ALL ROADS
+    # ==========================================
+
+    def get_all_roads(
+        self,
+        limit=20,
+        offset=0,
+        name=None,
+        min_speed_kph=None,
+        max_speed_kph=None,
+        bbox=None
+    ):
+
+        rows, total = self._filtered_roads(
+            limit,
+            offset,
+            name,
+            min_speed_kph,
+            max_speed_kph,
+            bbox
+        )
+
         return {
             "items": [
                 {
-                    "road_id": row[0], "name": row[1],
-                    "speed_limit_kph": row[2],
-                    "created_at": row[3].isoformat() + "Z" if row[3] else None,
+                    "road_id": row["road_id"],
+                    "name": row["name"],
+                    "speed_limit_kph": row["speed_limit_kph"],
+                    "created_at": (
+                        row["created_at"].isoformat()
+                        if row["created_at"] else None
+                    )
                 }
                 for row in rows
             ],
             "limit": limit,
             "offset": offset,
-            "count": total,
+            "count": total
         }
 
-    def create_road(self, data):
-        # road_id is intentionally omitted: PostgreSQL IDENTITY generates it.
+    # ==========================================
+    # POST / CREATE ROAD
+    # ==========================================
+
+    def create_road(self, new_road: Road) -> Road:
+
         query = """
-            INSERT INTO public.road_segment
-                (name, speed_limit_kph, is_oneway, direction, geom, created_at)
-            VALUES
-                (%s, %s, %s, %s,
-                 ST_SetSRID(ST_GeomFromGeoJSON(%s), 4326), CURRENT_TIMESTAMP)
+            INSERT INTO public.road_segment (
+                name,
+                speed_limit_kph,
+                is_oneway,
+                direction,
+                geom,
+                created_at
+            )
+            VALUES (
+                %(name)s,
+                %(speed_limit_kph)s,
+                %(is_oneway)s,
+                %(direction)s,
+                ST_SetSRID(
+                    ST_GeomFromGeoJSON(%(geom)s),
+                    4326
+                ),
+                CURRENT_TIMESTAMP
+            )
             RETURNING road_id
         """
-        parameters = (
-            data["name"], data.get("speed_limit_kph"),
-            data.get("is_oneway", False), data.get("direction", "both"),
-            json.dumps(data["geom"]),
-        )
-        with psycopg.connect(self.database_url) as conn:
-            with conn.cursor() as cur:
-                cur.execute(query, parameters)
-                road_id = cur.fetchone()[0]
-                cur.execute(
-                    "SELECT " + self._FULL_ROAD_COLUMNS +
-                    " FROM public.road_segment WHERE road_id = %s",
-                    (road_id,),
-                )
-                row = cur.fetchone()
-        return self._full_road(row)
 
-    def update_road(self, road_id, data):
-        allowed = ("name", "speed_limit_kph", "is_oneway", "direction", "geom")
-        updates, params = [], []
-        for field in allowed:
-            if field not in data:
+        data = new_road.model_dump(
+            exclude={"road_id", "created_at"}
+        )
+
+        data["geom"] = GeometryUtils.encode_geometry(
+            data["geom"]
+        )
+
+        with self._cursor() as cursor:
+            cursor.execute(query, data)
+            road_id = cursor.fetchone()[0]
+
+        return self.get_road_by_id(road_id)
+
+    # ==========================================
+    # PUT / UPDATE ROAD
+    # ==========================================
+
+    def update_road(
+        self,
+        road_id: int,
+        road_data: RoadUpdate
+    ) -> Road | None:
+
+        data = road_data.model_dump(exclude_unset=True)
+
+        allowed = {
+            "name": "name = %s",
+            "speed_limit_kph": "speed_limit_kph = %s",
+            "is_oneway": "is_oneway = %s",
+            "direction": "direction = %s",
+            "geom": """
+                geom = ST_SetSRID(
+                    ST_GeomFromGeoJSON(%s),
+                    4326
+                )
+            """
+        }
+
+        updates = []
+        params = []
+
+        for field, value in data.items():
+
+            if field not in allowed:
                 continue
+
+            updates.append(allowed[field])
+
             if field == "geom":
-                updates.append(sql.SQL("geom = ST_SetSRID(ST_GeomFromGeoJSON(%s), 4326)"))
-                params.append(json.dumps(data["geom"]))
+                params.append(
+                    GeometryUtils.encode_geometry(value)
+                )
             else:
-                updates.append(sql.SQL("{} = %s").format(sql.Identifier(field)))
-                params.append(data[field])
+                params.append(value)
+
         if not updates:
             raise ValueError("No fields to update")
-        query = sql.SQL("UPDATE public.road_segment SET {} WHERE road_id = %s RETURNING road_id").format(
-            sql.SQL(", ").join(updates)
-        )
+
         params.append(road_id)
-        with psycopg.connect(self.database_url) as conn:
-            with conn.cursor() as cur:
-                cur.execute(query, params)
-                if cur.fetchone() is None:
-                    return None
-                cur.execute(
-                    "SELECT " + self._FULL_ROAD_COLUMNS +
-                    " FROM public.road_segment WHERE road_id = %s",
-                    (road_id,),
-                )
-                row = cur.fetchone()
-        return self._full_road(row)
 
-    def delete_road(self, road_id):
-        with psycopg.connect(self.database_url) as conn:
-            with conn.cursor() as cur:
-                cur.execute("DELETE FROM public.road_segment WHERE road_id = %s RETURNING road_id", (road_id,))
-                deleted = cur.fetchone()
-        return deleted is not None
+        query = f"""
+            UPDATE public.road_segment
+            SET {", ".join(updates)}
+            WHERE road_id = %s
+            RETURNING road_id
+        """
 
-    def get_roads_geojson(self, limit=15000, offset=0, name=None,
-                          min_speed_kph=None, max_speed_kph=None):
+        with self._cursor() as cursor:
+            cursor.execute(query, tuple(params))
+            result = cursor.fetchone()
+
+        if result is None:
+            return None
+
+        return self.get_road_by_id(road_id)
+
+    # ==========================================
+    # DELETE ROAD
+    # ==========================================
+
+    def delete_road(self, road_id: int) -> bool:
+
+        query = """
+            DELETE FROM public.road_segment
+            WHERE road_id = %s
+            RETURNING road_id
+        """
+
+        with self._cursor() as cursor:
+            cursor.execute(query, (road_id,))
+            result = cursor.fetchone()
+
+        return result is not None
+
+    # ==========================================
+    # GET ROADS AS GEOJSON
+    # ==========================================
+
+    def get_roads_geojson(
+        self,
+        limit=15000,
+        offset=0,
+        name=None,
+        min_speed_kph=None,
+        max_speed_kph=None
+    ):
+
         rows, total = self._filtered_roads(
-            limit, offset, name, min_speed_kph, max_speed_kph, geojson=True
+            limit,
+            offset,
+            name,
+            min_speed_kph,
+            max_speed_kph,
+            geojson=True
         )
+
         return {
             "type": "FeatureCollection",
             "count": total,
@@ -178,14 +437,21 @@ class RoadDAO:
             "features": [
                 {
                     "type": "Feature",
-                    "geometry": json.loads(row[5]) if row[5] else None,
+                    "geometry": GeometryUtils.decode_geometry(
+                        row["geom"]
+                    ),
                     "properties": {
-                        "road_id": row[0], "name": row[1],
-                        "speed_limit_kph": row[2], "is_oneway": row[3],
-                        "direction": row[4],
-                        "created_at": row[6].isoformat() + "Z" if row[6] else None,
-                    },
+                        "road_id": row["road_id"],
+                        "name": row["name"],
+                        "speed_limit_kph": row["speed_limit_kph"],
+                        "is_oneway": row["is_oneway"],
+                        "direction": row["direction"],
+                        "created_at": (
+                            row["created_at"].isoformat()
+                            if row["created_at"] else None
+                        )
+                    }
                 }
                 for row in rows
-            ],
+            ]
         }
