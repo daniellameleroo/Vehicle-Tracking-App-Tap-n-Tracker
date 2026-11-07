@@ -295,3 +295,29 @@ class VehicleDAO:
         self.pool.putconn(conn)
 
         return rows == 1
+
+    def get_vehicle_current_location(self, vehicle_id: int):
+        conn = self.pool.getconn()
+        cursor = conn.cursor(cursor_factory=DictCursor)
+
+        query = """
+                select 
+                    v.vehicle_id, v.plate_number, vs.name, vk.name, ft.name, vt.emissions_rating, 
+                    lp.ts, ST_AsGeoJSON(lp.geom) as geom, lp.speed_kph, lp.heading_deg
+                from vehicle as v
+                inner join vehicle_status as vs on v.vehicle_status_id = vs.vehicle_status_id
+                inner join vehicle_type as vt on v.vehicle_type_id = vt.vehicle_type_id
+                inner join vehicle_kind as vk on vt.vehicle_kind_id = vk.vehicle_kind_id
+                inner join fuel_type as ft on vt.fuel_type_id = ft.fuel_type_id
+                inner join location_ping as lp on v.vehicle_id = lp.vehicle_id
+                where v.vehicle_id = %s
+                order by lp.ts desc
+                limit 1;
+                """
+        cursor.execute(query, (vehicle_id,))
+        vehicle = cursor.fetchone()
+
+        cursor.close()
+        self.pool.putconn(conn)
+
+        return dict(vehicle) if vehicle is not None else None

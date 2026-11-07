@@ -61,6 +61,10 @@ async def update_vehicle(vehicle_id: int, vehicle_data: UpdateVehicle):
 async def delete_vehicle(vehicle_id: int):
     return VehicleHandler().delete_vehicle(vehicle_id)
 
+@app.get("/api/v1/vehicles/{vehicle_id}/current_location", status_code=200, response_description="Current location returned.")
+async def get_vehicle_current_location(vehicle_id: int):
+    return VehicleHandler().get_vehicle_current_location(vehicle_id)
+
 
 @app.get("/api/v1/drivers")
 async def get_drivers(
