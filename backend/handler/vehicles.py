@@ -1,5 +1,5 @@
 from dao.vehicles import VehicleDAO, Vehicle, UpdateVehicle
-from utils.utils import get_current_timestamp, format_rfc3339
+from utils.utils import get_current_timestamp, format_rfc3339, format_geojson
 from fastapi import HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
@@ -98,3 +98,26 @@ class VehicleHandler:
             )
         else:
             return {"message": "Part deleted"}
+
+    def get_vehicle_current_location(self, vehicle_id: int):
+        dao = VehicleDAO()
+        result = dao.get_vehicle_current_location(vehicle_id)
+
+        if vehicle_id < 1:
+            raise HTTPException(
+                status_code=400,
+                detail="vehicle_id is not a positive integer."
+            )
+        elif dao.get_vehicle_by_id(vehicle_id) is None:
+            raise HTTPException(
+                status_code=404,
+                detail="vehicle_id does not exist."
+            )
+        elif result is None:
+            raise HTTPException(
+                status_code=204,
+                detail="Vehicle exists but has no recorded pings yet."
+            )
+        else:
+            result["geom"] = format_geojson(result["geom"])
+            return result
