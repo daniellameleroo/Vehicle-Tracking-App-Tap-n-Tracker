@@ -72,7 +72,7 @@ async def delete_driver(driver_id: Annotated[int, Path(gt=0)]):
 
 # GET all road segments
 @app.get("/api/v1/road-segments")
-def get_all_roads(
+async def get_all_roads(
     limit: int = Query(default=20, ge=0),
     offset: int = Query(default=0, ge=0),
     name: str | None = None,
@@ -113,7 +113,7 @@ def get_all_roads(
 
 # GET road segments as GeoJSON
 @app.get("/api/v1/road-segments/geojson")
-def get_roads_geojson(
+async def get_roads_geojson(
     limit: int = 15000,
     offset: int = 0,
     name: str | None = None,
@@ -136,25 +136,25 @@ def get_roads_geojson(
 
 # GET road segment by ID
 @app.get("/api/v1/road-segments/{road_id}")
-def get_road_by_id(road_id: int):
+async def get_road_by_id(road_id: int):
     return RoadHandler().get_road_by_id(road_id)
 
 
 # POST road segment
 @app.post("/api/v1/road-segments", status_code=201)
-def create_road(new_road: Road):
+async def create_road(new_road: Road):
     return RoadHandler().create_road(new_road)
 
 
 # PUT road segment
 @app.put("/api/v1/road-segments/{road_id}")
-def update_road(road_id: int, road_data: RoadUpdate):
+async def update_road(road_id: int, road_data: RoadUpdate):
     return RoadHandler().update_road(road_id, road_data)
 
 
 # DELETE road segment
 @app.delete("/api/v1/road-segments/{road_id}/remove")
-def delete_road(road_id: int):
+async def delete_road(road_id: int):
     return RoadHandler().delete_road(road_id)
 
 # ==========================================
@@ -162,7 +162,7 @@ def delete_road(road_id: int):
 # ==========================================
 
 @app.get("/api/v1/location-pings")
-def list_location_pings(
+async def list_location_pings(
     limit: int = Query(default=100, ge=1, le=1000),
     offset: int = Query(default=0, ge=0),
     vehicle_id: int | None = Query(default=None, gt=0),
@@ -186,27 +186,27 @@ def list_location_pings(
 
 
 @app.get("/api/v1/location-pings/{ping_id}")
-def get_location_ping(ping_id: int):
+async def get_location_ping(ping_id: int):
     return PingHandler().get_ping_by_id(ping_id)
 
 
 @app.post("/api/v1/location-pings", status_code=201)
-def create_location_ping(new_ping: PingCreate):
+async def create_location_ping(new_ping: PingCreate):
     return PingHandler().create_ping(new_ping)
 
 
 @app.put("/api/v1/location-pings/{ping_id}")
-def update_location_ping(ping_id: int, ping_data: PingUpdate):
+async def update_location_ping(ping_id: int, ping_data: PingUpdate):
     return PingHandler().update_ping(ping_id, ping_data)
 
 
 @app.delete("/api/v1/location-pings/{ping_id}")
-def delete_location_ping(ping_id: int):
+async def delete_location_ping(ping_id: int):
     return PingHandler().delete_ping(ping_id)
 
 
 @app.get("/api/v1/vehicles/{vehicle_id}/pings")
-def get_vehicle_pings(
+async def get_vehicle_pings(
     vehicle_id: int,
     limit: int = Query(default=100, ge=1, le=1000),
     offset: int = Query(default=0, ge=0),
