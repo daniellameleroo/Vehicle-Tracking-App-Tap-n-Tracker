@@ -261,3 +261,7 @@ async def get_paginated_trips(limit: int, offset: int, vehicle_id: int | None = 
         return TripHandler().get_paginated_trips_by_vehicle(limit, offset, vehicle_id)
     else:
         return TripHandler().get_paginated_trips_by_vehicle_timeframe(limit, offset, vehicle_id, start_time, end_time)
+
+@app.get("/api/v1/trips/{trip_id}", status_code=200, description="Trip returned successfully.")
+async def get_trip_by_id(trip_id: int):
+    return TripHandler().get_trip_by_id(trip_id)

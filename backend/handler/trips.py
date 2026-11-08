@@ -65,3 +65,15 @@ class TripHandler:
     def get_paginated_trips_by_vehicle_timeframe(self, limit: int, offset: int, vehicle_id: int, start_time: datetime, end_time: datetime):
         dao = TripDAO()
         return dao.get_paginated_trips_by_vehicle_timeframe(limit, offset, vehicle_id, start_time, end_time)
+
+    def get_trip_by_id(self, trip_id: int):
+        dao = TripDAO()
+        result = dao.get_trip_by_id(trip_id)
+
+        if result is None:
+            raise HTTPException(
+                status_code=404,
+                detail="trip_id does not exist."
+            )
+        else:
+            return result

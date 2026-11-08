@@ -213,3 +213,25 @@ class TripDAO:
         }
 
         return result
+
+    def get_trip_by_id(self, trip_id: int):
+        conn = self.pool.getconn()
+        cursor = conn.cursor(cursor_factory=DictCursor)
+        
+        query = """
+                select trip_id, vehicle_id, start_ts, end_ts, ST_AsGeoJSON(start_geom) AS start_geom, ST_AsGeoJSON(end_geom) AS end_geom, distance_km 
+                from trip where trip_id = %s;
+                """
+        cursor.execute(query, (trip_id,))
+        trip = cursor.fetchone()
+
+        if trip is not None:
+            trip["start_geom"] = format_geojson(trip["start_geom"])
+            trip["end_geom"] = format_geojson(trip["end_geom"])
+            trip["start_ts"] = format_rfc3339(trip["start_ts"])
+            trip["end_ts"] = format_rfc3339(trip["end_ts"])        
+        
+        cursor.close()
+        self.pool.putconn(conn)
+        
+        return dict(trip) if trip is not None else None
