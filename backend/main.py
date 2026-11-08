@@ -8,10 +8,12 @@ from dao.vehicles import Vehicle, UpdateVehicle
 from dao.drivers import Driver
 from dao.road_dao import Road, RoadUpdate
 from dao.ping_dao import PingCreate, PingUpdate
+from dao.vehicle_assignment_dao import VehicleAssignmentCreate, VehicleAssignmentUpdate
 from handler.vehicles import VehicleHandler, validate_payload_format
 from handler.drivers import DriverHandler
 from handler.road_handler import RoadHandler
 from handler.ping_handler import PingHandler
+from handler.vehicle_assignment_handler import VehicleAssignmentHandler
 
 
 MAX_BIGINT = 2**63 - 1
@@ -241,3 +243,41 @@ async def get_vehicle_pings(
     offset: int = Query(default=0, ge=0),
 ):
     return PingHandler().get_vehicle_pings(vehicle_id, limit=limit, offset=offset)
+
+
+# ==========================================
+# VEHICLE ASSIGNMENTS ENDPOINTS
+# ==========================================
+
+@app.get("/api/v1/vehicle-assignments")
+async def list_vehicle_assignments(
+    limit: int = Query(default=20, ge=0, le=MAX_BIGINT),
+    offset: int = Query(default=0, ge=0, le=MAX_BIGINT),
+    vehicle_id: int | None = Query(default=None, gt=0, le=MAX_BIGINT),
+    driver_id: int | None = Query(default=None, gt=0, le=MAX_BIGINT),
+    active: bool | None = None,
+):
+    return VehicleAssignmentHandler().get_all_assignments(
+        limit=limit, offset=offset, vehicle_id=vehicle_id,
+        driver_id=driver_id, active=active,
+    )
+
+
+@app.get("/api/v1/vehicle-assignments/{assignment_id}")
+async def get_vehicle_assignment(assignment_id: int):
+    return VehicleAssignmentHandler().get_assignment_by_id(assignment_id)
+
+
+@app.post("/api/v1/vehicle-assignments", status_code=201)
+async def create_vehicle_assignment(new_assignment: VehicleAssignmentCreate):
+    return VehicleAssignmentHandler().create_assignment(new_assignment)
+
+
+@app.put("/api/v1/vehicle-assignments/{assignment_id}")
+async def update_vehicle_assignment(assignment_id: int, assignment_data: VehicleAssignmentUpdate):
+    return VehicleAssignmentHandler().update_assignment(assignment_id, assignment_data)
+
+
+@app.delete("/api/v1/vehicle-assignments/{assignment_id}")
+async def delete_vehicle_assignment(assignment_id: int):
+    return VehicleAssignmentHandler().delete_assignment(assignment_id)
