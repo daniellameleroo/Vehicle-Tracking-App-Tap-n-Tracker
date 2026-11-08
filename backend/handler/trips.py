@@ -5,7 +5,7 @@ from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
 from utils.utils import get_current_timestamp, format_rfc3339, parse_rfc3339, format_geojson
 from utils.geometry import GeometryUtils
-from datetime import timezone
+from datetime import datetime, timezone
 
 
 async def validate_payload_format(request: Request, exc: RequestValidationError):
@@ -49,3 +49,19 @@ class TripHandler:
                 result["end_geom"] = format_geojson(result["end_geom"])
             
             return result
+
+    def get_paginated_trips(self, limit: int, offset: int):
+        dao = TripDAO()
+        return dao.get_paginated_trips(limit, offset)
+    
+    def get_paginated_trips_by_timeframe(self, limit: int, offset: int, start_time: datetime, end_time: datetime):
+        dao = TripDAO()
+        return dao.get_paginated_trips_by_timeframe(limit, offset, start_time, end_time)
+    
+    def get_paginated_trips_by_vehicle(self, limit: int, offset: int, vehicle_id: int):
+        dao = TripDAO()
+        return dao.get_paginated_trips_by_vehicle(limit, offset, vehicle_id)
+    
+    def get_paginated_trips_by_vehicle_timeframe(self, limit: int, offset: int, vehicle_id: int, start_time: datetime, end_time: datetime):
+        dao = TripDAO()
+        return dao.get_paginated_trips_by_vehicle_timeframe(limit, offset, vehicle_id, start_time, end_time)

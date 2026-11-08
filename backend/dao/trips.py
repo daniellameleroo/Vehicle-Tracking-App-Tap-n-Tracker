@@ -5,7 +5,7 @@ from typing import Optional
 from psycopg2.extras import DictCursor
 from psycopg2.pool import SimpleConnectionPool
 from datetime import datetime
-from utils.utils import parse_geojson
+from utils.utils import parse_geojson, format_geojson, format_rfc3339
 
 
 class Trip(BaseModel):
@@ -66,3 +66,150 @@ class TripDAO:
         self.pool.putconn(conn)
 
         return dict(trip) if trip is not None else None
+
+    def get_paginated_trips(self, limit: int, offset: int):
+        conn = self.pool.getconn()
+        cursor = conn.cursor(cursor_factory=DictCursor)
+        
+        query = """
+                select trip_id, vehicle_id, start_ts, end_ts, ST_AsGeoJSON(start_geom) AS start_geom, ST_AsGeoJSON(end_geom) AS end_geom, distance_km
+                from trip 
+                limit %(limit)s offset %(offset)s;
+                """
+        cursor.execute(query, {"limit": limit, "offset": offset})
+        trips : list[Trip] = []
+        for row in cursor:
+            row = dict(row)
+            row["start_geom"] = format_geojson(row["start_geom"])
+            row["end_geom"] = format_geojson(row["end_geom"])
+            row["start_ts"] = format_rfc3339(row["start_ts"])
+            row["end_ts"] = format_rfc3339(row["end_ts"])
+            trips.append(Trip(**row))
+
+        cursor.close()
+        self.pool.putconn(conn)
+
+        result = {
+            "items": trips,
+            "limit": limit,
+            "offset": offset,
+            "count": len(trips)
+        }
+
+        return result
+
+    def get_paginated_trips_by_timeframe(self, limit: int, offset: int, start_time: datetime, end_time: datetime):
+        conn = self.pool.getconn()
+        cursor = conn.cursor(cursor_factory=DictCursor)
+
+        timeframe = []
+        if start_time is not None:
+            timeframe.append("start_ts >= %(start_time)s")
+        if end_time is not None:
+            timeframe.append("end_ts <= %(end_time)s")
+        timeframe_str = " and ".join(timeframe)
+        
+        query = f"""
+                select trip_id, vehicle_id, start_ts, end_ts, ST_AsGeoJSON(start_geom) AS start_geom, ST_AsGeoJSON(end_geom) AS end_geom, distance_km
+                from trip 
+                where {timeframe_str}
+                limit %(limit)s offset %(offset)s;
+                """
+        cursor.execute(query, {"limit": limit, "offset": offset, "start_time": start_time, "end_time": end_time})
+        trips : list[Trip] = []
+        for row in cursor:
+            row = dict(row)
+            row["start_geom"] = format_geojson(row["start_geom"])
+            row["end_geom"] = format_geojson(row["end_geom"])
+            row["start_ts"] = format_rfc3339(row["start_ts"])
+            row["end_ts"] = format_rfc3339(row["end_ts"])
+            trips.append(Trip(**row))
+
+        cursor.close()
+        self.pool.putconn(conn)
+
+        result = {
+            "items": trips,
+            "limit": limit,
+            "offset": offset,
+            "count": len(trips),
+            "start time filter": format_rfc3339(start_time),
+            "end time filter": format_rfc3339(end_time)
+        }
+
+        return result
+
+    def get_paginated_trips_by_vehicle(self, limit: int, offset: int, vehicle_id: int):
+        conn = self.pool.getconn()
+        cursor = conn.cursor(cursor_factory=DictCursor)
+        
+        query = """
+                select trip_id, vehicle_id, start_ts, end_ts, ST_AsGeoJSON(start_geom) AS start_geom, ST_AsGeoJSON(end_geom) AS end_geom, distance_km
+                from trip 
+                where vehicle_id = %(vehicle_id)s
+                limit %(limit)s offset %(offset)s;
+                """
+        cursor.execute(query, {"limit": limit, "offset": offset, "vehicle_id": vehicle_id})
+        trips : list[Trip] = []
+        for row in cursor:
+            row = dict(row)
+            row["start_geom"] = format_geojson(row["start_geom"])
+            row["end_geom"] = format_geojson(row["end_geom"])
+            row["start_ts"] = format_rfc3339(row["start_ts"])
+            row["end_ts"] = format_rfc3339(row["end_ts"])
+            trips.append(Trip(**row))
+
+        cursor.close()
+        self.pool.putconn(conn)
+
+        result = {
+            "items": trips,
+            "limit": limit,
+            "offset": offset,
+            "count": len(trips),
+            "vehicle id filter": vehicle_id
+        }
+
+        return result
+
+    def get_paginated_trips_by_vehicle_timeframe(self, limit: int, offset: int, vehicle_id: int, start_time: datetime, end_time: datetime):
+        conn = self.pool.getconn()
+        cursor = conn.cursor(cursor_factory=DictCursor)
+
+        timeframe = []
+        if start_time is not None:
+            timeframe.append("start_ts >= %(start_time)s")
+        if end_time is not None:
+            timeframe.append("end_ts <= %(end_time)s")
+        timeframe_str = " and ".join(timeframe)
+        
+        query = f"""
+                select trip_id, vehicle_id, start_ts, end_ts, ST_AsGeoJSON(start_geom) AS start_geom, ST_AsGeoJSON(end_geom) AS end_geom, distance_km
+                from trip 
+                where {timeframe_str}
+                and vehicle_id = %(vehicle_id)s
+                limit %(limit)s offset %(offset)s;"""
+        cursor.execute(query, {"limit": limit, "offset": offset, "start_time": start_time, "end_time": end_time, "vehicle_id": vehicle_id})
+        trips : list[Trip] = []
+        for row in cursor:
+            row = dict(row)
+            row["start_geom"] = format_geojson(row["start_geom"])
+            row["end_geom"] = format_geojson(row["end_geom"])
+            row["start_ts"] = format_rfc3339(row["start_ts"])
+            row["end_ts"] = format_rfc3339(row["end_ts"])
+            trips.append(Trip(**row))
+
+        cursor.close()
+        self.pool.putconn(conn)
+
+        result = {
+            "items": trips,
+            "limit": limit,
+            "offset": offset,
+            "count": len(trips),
+            "start time filter": format_rfc3339(start_time),
+            "end time filter": format_rfc3339(end_time),
+            "vehicle id filter": vehicle_id
+        }
+
+        return result

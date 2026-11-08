@@ -250,3 +250,14 @@ async def get_vehicle_pings(
 @app.post("/api/v1/trips", status_code=201, description="Trip created successfully.")
 async def create_trip(new_trip: Trip):
     return TripHandler().create_trip(new_trip)
+
+@app.get("/api/v1/trips", status_code=200, description="Trip collection returned.")
+async def get_paginated_trips(limit: int, offset: int, vehicle_id: int | None = None, start_time: datetime | None = None, end_time: datetime | None = None):
+    if vehicle_id is None and start_time is None and end_time is None:
+        return TripHandler().get_paginated_trips(limit, offset)
+    elif vehicle_id is None:
+        return TripHandler().get_paginated_trips_by_timeframe(limit, offset, start_time, end_time)
+    elif start_time is None and end_time is None:
+        return TripHandler().get_paginated_trips_by_vehicle(limit, offset, vehicle_id)
+    else:
+        return TripHandler().get_paginated_trips_by_vehicle_timeframe(limit, offset, vehicle_id, start_time, end_time)
