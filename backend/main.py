@@ -8,10 +8,12 @@ from dao.vehicles import Vehicle, UpdateVehicle
 from dao.drivers import Driver
 from dao.road_dao import Road, RoadUpdate
 from dao.ping_dao import PingCreate, PingUpdate
+from dao.trips import Trip
 from handler.vehicles import VehicleHandler, validate_payload_format
 from handler.drivers import DriverHandler
 from handler.road_handler import RoadHandler
 from handler.ping_handler import PingHandler
+from handler.trips import TripHandler
 
 
 MAX_BIGINT = 2**63 - 1
@@ -241,3 +243,10 @@ async def get_vehicle_pings(
     offset: int = Query(default=0, ge=0),
 ):
     return PingHandler().get_vehicle_pings(vehicle_id, limit=limit, offset=offset)
+
+
+# 5.5 Trip
+
+@app.post("/api/v1/trips", status_code=201, description="Trip created successfully.")
+async def create_trip(new_trip: Trip):
+    return TripHandler().create_trip(new_trip)
