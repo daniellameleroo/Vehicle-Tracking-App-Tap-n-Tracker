@@ -189,3 +189,24 @@ class TripHandler:
             )
         else:
             return {"message": "Part deleted", "trip_id": trip_id}
+
+    def get_trips_by_vehicle(self, vehicle_id: int, limit: int, offset: int, start_time: datetime, end_time: datetime):
+        dao = TripDAO()
+
+        if VehicleDAO().get_vehicle_by_id(vehicle_id) is None:
+            raise HTTPException(
+                status_code=404,
+                detail="vehicle_id does not exist."
+            )
+        elif limit < 0 or offset < 0:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid query parameters."
+            )
+        else:
+            result = dao.get_paginated_trips_by_vehicle_timeframe(limit, offset, vehicle_id, start_time, end_time)
+            
+            result["start time filter"] = format_rfc3339(start_time)
+            result["end time filter"] = format_rfc3339(end_time)
+
+            return result

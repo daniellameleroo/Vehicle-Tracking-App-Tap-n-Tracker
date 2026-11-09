@@ -273,3 +273,7 @@ async def update_trip(trip_id: int, trip_data: UpdateTrip):
 @app.delete("/api/v1/trips/{trip_id}", status_code=200, response_description="Trip deleted.")
 async def delete_trip(trip_id: int):
     return TripHandler().delete_trip(trip_id)
+
+@app.get("/api/v1/vehicles/{vehicle_id}/trips", status_code=200, response_description="Vehicle trips returned.")
+async def get_trips_by_vehicle(vehicle_id: int, limit: int, offset: int, start_time: datetime, end_time: datetime):
+    return TripHandler().get_trips_by_vehicle(vehicle_id, limit, offset, start_time, end_time)
