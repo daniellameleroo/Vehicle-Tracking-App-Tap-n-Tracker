@@ -8,7 +8,7 @@ from dao.vehicles import Vehicle, UpdateVehicle
 from dao.drivers import Driver
 from dao.road_dao import Road, RoadUpdate
 from dao.ping_dao import PingCreate, PingUpdate
-from dao.trips import Trip
+from dao.trips import Trip, UpdateTrip
 from handler.vehicles import VehicleHandler, validate_payload_format
 from handler.drivers import DriverHandler
 from handler.road_handler import RoadHandler
@@ -247,11 +247,11 @@ async def get_vehicle_pings(
 
 # 5.5 Trip
 
-@app.post("/api/v1/trips", status_code=201, description="Trip created successfully.")
+@app.post("/api/v1/trips", status_code=201, response_description="Trip created successfully.")
 async def create_trip(new_trip: Trip):
     return TripHandler().create_trip(new_trip)
 
-@app.get("/api/v1/trips", status_code=200, description="Trip collection returned.")
+@app.get("/api/v1/trips", status_code=200, response_description="Trip collection returned.")
 async def get_paginated_trips(limit: int, offset: int, vehicle_id: int | None = None, start_time: datetime | None = None, end_time: datetime | None = None):
     if vehicle_id is None and start_time is None and end_time is None:
         return TripHandler().get_paginated_trips(limit, offset)
@@ -262,6 +262,10 @@ async def get_paginated_trips(limit: int, offset: int, vehicle_id: int | None = 
     else:
         return TripHandler().get_paginated_trips_by_vehicle_timeframe(limit, offset, vehicle_id, start_time, end_time)
 
-@app.get("/api/v1/trips/{trip_id}", status_code=200, description="Trip returned successfully.")
+@app.get("/api/v1/trips/{trip_id}", status_code=200, response_description="Trip returned successfully.")
 async def get_trip_by_id(trip_id: int):
     return TripHandler().get_trip_by_id(trip_id)
+
+@app.put("/api/v1/trips/{trip_id}", status_code=200, response_description="Trip updated successfully.")
+async def update_trip(trip_id: int, trip_data: UpdateTrip):
+    return TripHandler().update_trip(trip_id, trip_data)

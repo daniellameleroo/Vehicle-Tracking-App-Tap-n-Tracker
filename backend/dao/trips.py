@@ -25,6 +25,23 @@ class Trip(BaseModel):
         return self
 
 
+class UpdateTrip(BaseModel):
+    trip_id : Optional[int] | None = None
+    vehicle_id : Optional[int] | None = None
+    start_ts : Optional[datetime] | None = None
+    end_ts : Optional[datetime] | None = None
+    start_geom : Optional[dict] | None = None
+    end_geom : Optional[dict] | None = None
+    distance_km : Optional[float] | None = Field(default=None, ge=0)
+
+    @model_validator(mode="after")
+    def validate_timestamp_order(self):
+        if self.start_ts and self.end_ts and self.end_ts <= self.start_ts:
+            raise ValueError("end_ts must be later than start_ts")
+
+        return self
+
+
 class TripDAO:
     def __init__(self):
         self.pool = SimpleConnectionPool(POOL_CONFIG["minconn"],
@@ -77,14 +94,7 @@ class TripDAO:
                 limit %(limit)s offset %(offset)s;
                 """
         cursor.execute(query, {"limit": limit, "offset": offset})
-        trips : list[Trip] = []
-        for row in cursor:
-            row = dict(row)
-            row["start_geom"] = format_geojson(row["start_geom"])
-            row["end_geom"] = format_geojson(row["end_geom"])
-            row["start_ts"] = format_rfc3339(row["start_ts"])
-            row["end_ts"] = format_rfc3339(row["end_ts"])
-            trips.append(Trip(**row))
+        trips = [dict(row) for row in cursor]
 
         cursor.close()
         self.pool.putconn(conn)
@@ -116,14 +126,7 @@ class TripDAO:
                 limit %(limit)s offset %(offset)s;
                 """
         cursor.execute(query, {"limit": limit, "offset": offset, "start_time": start_time, "end_time": end_time})
-        trips : list[Trip] = []
-        for row in cursor:
-            row = dict(row)
-            row["start_geom"] = format_geojson(row["start_geom"])
-            row["end_geom"] = format_geojson(row["end_geom"])
-            row["start_ts"] = format_rfc3339(row["start_ts"])
-            row["end_ts"] = format_rfc3339(row["end_ts"])
-            trips.append(Trip(**row))
+        trips = [dict(row) for row in cursor]
 
         cursor.close()
         self.pool.putconn(conn)
@@ -133,8 +136,8 @@ class TripDAO:
             "limit": limit,
             "offset": offset,
             "count": len(trips),
-            "start time filter": format_rfc3339(start_time),
-            "end time filter": format_rfc3339(end_time)
+            "start time filter": start_time,
+            "end time filter": end_time
         }
 
         return result
@@ -150,14 +153,7 @@ class TripDAO:
                 limit %(limit)s offset %(offset)s;
                 """
         cursor.execute(query, {"limit": limit, "offset": offset, "vehicle_id": vehicle_id})
-        trips : list[Trip] = []
-        for row in cursor:
-            row = dict(row)
-            row["start_geom"] = format_geojson(row["start_geom"])
-            row["end_geom"] = format_geojson(row["end_geom"])
-            row["start_ts"] = format_rfc3339(row["start_ts"])
-            row["end_ts"] = format_rfc3339(row["end_ts"])
-            trips.append(Trip(**row))
+        trips = [dict(row) for row in cursor]
 
         cursor.close()
         self.pool.putconn(conn)
@@ -190,14 +186,7 @@ class TripDAO:
                 and vehicle_id = %(vehicle_id)s
                 limit %(limit)s offset %(offset)s;"""
         cursor.execute(query, {"limit": limit, "offset": offset, "start_time": start_time, "end_time": end_time, "vehicle_id": vehicle_id})
-        trips : list[Trip] = []
-        for row in cursor:
-            row = dict(row)
-            row["start_geom"] = format_geojson(row["start_geom"])
-            row["end_geom"] = format_geojson(row["end_geom"])
-            row["start_ts"] = format_rfc3339(row["start_ts"])
-            row["end_ts"] = format_rfc3339(row["end_ts"])
-            trips.append(Trip(**row))
+        trips = [dict(row) for row in cursor]
 
         cursor.close()
         self.pool.putconn(conn)
@@ -207,8 +196,8 @@ class TripDAO:
             "limit": limit,
             "offset": offset,
             "count": len(trips),
-            "start time filter": format_rfc3339(start_time),
-            "end time filter": format_rfc3339(end_time),
+            "start time filter": start_time,
+            "end time filter": end_time,
             "vehicle id filter": vehicle_id
         }
 
@@ -223,15 +212,58 @@ class TripDAO:
                 from trip where trip_id = %s;
                 """
         cursor.execute(query, (trip_id,))
-        trip = cursor.fetchone()
-
-        if trip is not None:
-            trip["start_geom"] = format_geojson(trip["start_geom"])
-            trip["end_geom"] = format_geojson(trip["end_geom"])
-            trip["start_ts"] = format_rfc3339(trip["start_ts"])
-            trip["end_ts"] = format_rfc3339(trip["end_ts"])        
+        trip = cursor.fetchone()        
         
         cursor.close()
         self.pool.putconn(conn)
         
         return dict(trip) if trip is not None else None
+
+    def update_trip(self, trip_id: int, trip_data: UpdateTrip) -> UpdateTrip:
+        conn = self.pool.getconn()
+        cursor = conn.cursor(cursor_factory=DictCursor)
+
+        update_fields: list[str] = []
+        update_values = {}
+        if trip_data.vehicle_id is not None:
+            update_fields.append("vehicle_id = %(vehicle_id)s")
+            update_values["vehicle_id"] = trip_data.vehicle_id
+        if trip_data.start_ts is not None:
+            update_fields.append("start_ts = %(start_ts)s")
+            update_values["start_ts"] = trip_data.start_ts
+        if trip_data.end_ts is not None:
+            update_fields.append("end_ts = %(end_ts)s")
+            update_values["end_ts"] = trip_data.end_ts
+        if trip_data.start_geom is not None:
+            update_fields.append("start_geom = ST_SetSRID(ST_GeomFromGeoJSON(%(start_geom)s), 4326)")
+            update_values["start_geom"] = parse_geojson(trip_data.start_geom, "Point") 
+        if trip_data.end_geom is not None:
+            update_fields.append("end_geom = ST_SetSRID(ST_GeomFromGeoJSON(%(end_geom)s), 4326)")
+            update_values["end_geom"] = parse_geojson(trip_data.end_geom, "Point") 
+        if trip_data.distance_km is not None:
+            update_fields.append("distance_km = %(distance_km)s")
+            update_values["distance_km"] = trip_data.distance_km
+
+        update_fields_str = ", ".join(update_fields)
+
+        if not update_fields:
+            cursor.close()
+            self.pool.putconn(conn)
+            return trip_data
+
+        update_values["trip_id"] = trip_id
+
+        query = f"""
+                update trip
+                set {update_fields_str}
+                where trip_id = %(trip_id)s
+                returning trip_id, vehicle_id, start_ts, end_ts, ST_AsGeoJSON(start_geom) AS start_geom, ST_AsGeoJSON(end_geom) AS end_geom, distance_km;
+                """
+        cursor.execute(query, update_values)
+        updated_trip = cursor.fetchone()
+        conn.commit()
+
+        cursor.close()
+        self.pool.putconn(conn)
+
+        return dict(updated_trip) if updated_trip is not None else None
