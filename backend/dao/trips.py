@@ -5,7 +5,7 @@ from typing import Optional
 from psycopg2.extras import DictCursor
 from psycopg2.pool import SimpleConnectionPool
 from datetime import datetime
-from utils.utils import parse_geojson, format_geojson, format_rfc3339
+from utils.utils import parse_geojson
 
 
 class Trip(BaseModel):
@@ -249,7 +249,7 @@ class TripDAO:
         if not update_fields:
             cursor.close()
             self.pool.putconn(conn)
-            return trip_data
+            return None
 
         update_values["trip_id"] = trip_id
 

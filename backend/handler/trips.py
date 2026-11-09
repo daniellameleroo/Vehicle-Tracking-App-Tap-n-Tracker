@@ -3,7 +3,7 @@ from dao.vehicles import VehicleDAO
 from fastapi import HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
-from utils.utils import get_current_timestamp, format_rfc3339, parse_rfc3339, format_geojson
+from utils.utils import format_rfc3339, format_geojson
 from utils.geometry import GeometryUtils
 from datetime import datetime, timezone
 
@@ -74,31 +74,65 @@ class TripHandler:
 
     def get_paginated_trips(self, limit: int, offset: int):
         dao = TripDAO()
+
+        if limit < 0 or offset < 0:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid query parameter values."
+            )
+
         result = dao.get_paginated_trips(limit, offset)
 
         return self.format_trip_response_paginated(result)
     
     def get_paginated_trips_by_timeframe(self, limit: int, offset: int, start_time: datetime, end_time: datetime):
         dao = TripDAO()
+
+        if limit < 0 or offset < 0:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid query parameter values."
+            )
+        
         result = dao.get_paginated_trips_by_timeframe(limit, offset, start_time, end_time)
 
-        result["start time filter"] = format_rfc3339(start_time)
-        result["end time filter"] = format_rfc3339(end_time)
+        if result["start time filter"] is not None:
+            result["start time filter"] = format_rfc3339(start_time)
+        
+        if result["end time filter"] is not None:
+            result["end time filter"] = format_rfc3339(end_time)
 
         return self.format_trip_response_paginated(result)
     
     def get_paginated_trips_by_vehicle(self, limit: int, offset: int, vehicle_id: int):
         dao = TripDAO()
+
+        if limit < 0 or offset < 0:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid query parameter values."
+            )
+        
         result = dao.get_paginated_trips_by_vehicle(limit, offset, vehicle_id)
 
         return self.format_trip_response_paginated(result)
     
     def get_paginated_trips_by_vehicle_timeframe(self, limit: int, offset: int, vehicle_id: int, start_time: datetime, end_time: datetime):
         dao = TripDAO()
+
+        if limit < 0 or offset < 0:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid query parameter values."
+            )
+        
         result = dao.get_paginated_trips_by_vehicle_timeframe(limit, offset, vehicle_id, start_time, end_time)
 
-        result["start time filter"] = format_rfc3339(start_time)
-        result["end time filter"] = format_rfc3339(end_time)
+        if result["start time filter"] is not None:
+            result["start time filter"] = format_rfc3339(start_time)
+        
+        if result["end time filter"] is not None:
+            result["end time filter"] = format_rfc3339(end_time)
 
         return self.format_trip_response_paginated(result)
 
@@ -163,6 +197,12 @@ class TripHandler:
                 trip_data.end_geom = GeometryUtils.validate_point(trip_data.end_geom)
 
             result = dao.update_trip(trip_id, trip_data)
+
+            if result is None:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Malformed JSON or empty patch request."
+                )
 
             if result["start_ts"] is not None:
                 result["start_ts"] = format_rfc3339(result["start_ts"])
