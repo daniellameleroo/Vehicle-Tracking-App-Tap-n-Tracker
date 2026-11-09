@@ -9,11 +9,13 @@ from dao.drivers import Driver
 from dao.road_dao import Road, RoadUpdate
 from dao.ping_dao import PingCreate, PingUpdate
 from dao.vehicle_assignment_dao import VehicleAssignmentCreate, VehicleAssignmentUpdate
+from dao.parking_dao import ParkingAreaCreate, ParkingAreaUpdate
 from handler.vehicles import VehicleHandler, validate_payload_format
 from handler.drivers import DriverHandler
 from handler.road_handler import RoadHandler
 from handler.ping_handler import PingHandler
 from handler.vehicle_assignment_handler import VehicleAssignmentHandler
+from handler.parking_handler import ParkingHandler
 
 
 MAX_BIGINT = 2**63 - 1
@@ -281,3 +283,81 @@ async def update_vehicle_assignment(assignment_id: int, assignment_data: Vehicle
 @app.delete("/api/v1/vehicle-assignments/{assignment_id}")
 async def delete_vehicle_assignment(assignment_id: int):
     return VehicleAssignmentHandler().delete_assignment(assignment_id)
+
+
+# ==========================================
+# PARKING AREAS ENDPOINTS
+# ==========================================
+
+
+# ==========================================
+# POST /api/v1/parking-areas
+# ==========================================
+
+@app.post("/api/v1/parking-areas", status_code=201)
+def create_parking_area(new_parking: ParkingAreaCreate):
+
+    return ParkingHandler().create_parking_area(
+        new_parking
+    )
+
+
+# ==========================================
+# GET /api/v1/parking-areas
+# ==========================================
+
+@app.get("/api/v1/parking-areas")
+def get_all_parking_areas(
+    limit: int = Query(default=20),
+    offset: int = Query(default=0),
+    name: str | None = Query(default=None),
+    bbox: str | None = Query(default=None)
+):
+
+    return ParkingHandler().get_all_parking_areas(
+        limit=limit,
+        offset=offset,
+        name=name,
+        bbox=bbox
+    )
+
+
+# ==========================================
+# GET /api/v1/parking-areas/{parking_area_id}
+# ==========================================
+
+@app.get("/api/v1/parking-areas/{parking_area_id}")
+def get_parking_area_by_id(parking_area_id: int):
+
+    return ParkingHandler().get_parking_area_by_id(
+        parking_area_id
+    )
+
+
+# ==========================================
+# PUT /api/v1/parking-areas/{parking_area_id}
+# ==========================================
+
+@app.put("/api/v1/parking-areas/{parking_area_id}")
+def update_parking_area(
+    parking_area_id: int,
+    parking_data: ParkingAreaUpdate
+):
+
+    return ParkingHandler().update_parking_area(
+        parking_area_id,
+        parking_data
+    )
+
+
+# ==========================================
+# DELETE /api/v1/parking-areas/{parking_area_id}
+# ==========================================
+
+@app.delete("/api/v1/parking-areas/{parking_area_id}")
+def delete_parking_area(parking_area_id: int):
+
+    return ParkingHandler().delete_parking_area(
+        parking_area_id
+    )
+

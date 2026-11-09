@@ -110,3 +110,82 @@ class GeometryUtils:
             "type": "LineString",
             "coordinates": validated_coords
         }
+        
+    # ==========================================
+    # VALIDATE: GeoJSON Polygon
+    # ==========================================
+    @staticmethod
+    def validate_polygon(geom):
+
+        if not isinstance(geom, dict):
+            raise ValueError("Geometry must be a GeoJSON object")
+
+        if geom.get("type") != "Polygon":
+            raise ValueError("Geometry must be a Polygon")
+
+        rings = geom.get("coordinates")
+
+        if not isinstance(rings, list) or not rings:
+            raise ValueError(
+                "Polygon must contain at least one linear ring"
+            )
+
+        validated_rings = []
+
+        for ring in rings:
+
+            if not isinstance(ring, list) or len(ring) < 4:
+                raise ValueError(
+                    "Each polygon ring requires at least four positions"
+                )
+
+            validated_ring = [
+                GeometryUtils._validate_coordinates(point)
+                for point in ring
+            ]
+
+            # First and last coordinates must match
+            if validated_ring[0] != validated_ring[-1]:
+                raise ValueError(
+                    "Polygon rings must be closed"
+                )
+
+            # At least three distinct vertices
+            unique_points = {
+                tuple(point)
+                for point in validated_ring[:-1]
+            }
+
+            if len(unique_points) < 3:
+                raise ValueError(
+                    "Polygon ring requires at least three distinct vertices"
+                )
+
+            # Check that polygon ring has a non-zero area
+            signed_area = 0.0
+
+            for i in range(len(validated_ring) - 1):
+                x1, y1 = validated_ring[i]
+                x2, y2 = validated_ring[i + 1]
+
+                signed_area += x1 * y2 - x2 * y1
+
+            if abs(signed_area) < 1e-12:
+                raise ValueError(
+                    "Polygon ring must have a non-zero area"
+                )
+
+            validated_rings.append(validated_ring)
+
+        return {
+            "type": "Polygon",
+            "coordinates": validated_rings
+        }
+
+    # ==========================================
+    # VALIDATE: Parking Area Geometry
+    # ==========================================
+    @staticmethod
+    def validate_parking_geometry(geom):
+        return GeometryUtils.validate_polygon(geom)
+
