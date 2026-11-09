@@ -36,18 +36,46 @@ class VehicleHandler:
 
     def get_paginated_vehicles(self, limit: int, offset: int):
         dao = VehicleDAO()
+
+        if limit < 0 or offset < 0:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid query parameter values."
+            )
+
         return dao.get_paginated_vehicles(limit, offset)
 
     def get_paginated_vehicles_by_status(self, limit: int, offset: int, status: str):
         dao = VehicleDAO()
+
+        if limit < 0 or offset < 0:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid query parameter values."
+            )
+        
         return dao.get_paginated_vehicles_by_status(limit, offset, status)
 
     def get_paginated_vehicles_by_plate(self, limit: int, offset: int, plate_number: str):
         dao = VehicleDAO()
+
+        if limit < 0 or offset < 0:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid query parameter values."
+            )
+        
         return dao.get_paginated_vehicles_by_plate(limit, offset, plate_number)
 
     def get_paginated_vehicles_by_status_plate(self, limit: int, offset: int, plate_number: str, vehicle_status: str):
         dao = VehicleDAO()
+
+        if limit < 0 or offset < 0:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid query parameter values."
+            )
+        
         return dao.get_paginated_vehicles_by_status_plate(limit, offset, plate_number, vehicle_status)
 
     def get_vehicle_by_id(self, vehicle_id):
@@ -63,7 +91,12 @@ class VehicleHandler:
         dao = VehicleDAO()
         temp = dao.get_vehicle_by_id(vehicle_id)
 
-        if temp is None:
+        if not vehicle_data.model_fields_set:
+            raise HTTPException(
+                status_code=400,
+                detail="Malformed JSON or empty patch request."
+            )
+        elif temp is None:
             raise HTTPException(
                 status_code=404,
                 detail="vehicle_id or referenced foreign key does not exist."
@@ -85,6 +118,12 @@ class VehicleHandler:
             )
         else:
             result = dao.update_vehicle(vehicle_id, vehicle_data)
+            if result is None:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Malformed JSON or empty patch request."
+                )
+
             return result
 
     def delete_vehicle(self, vehicle_id: int):

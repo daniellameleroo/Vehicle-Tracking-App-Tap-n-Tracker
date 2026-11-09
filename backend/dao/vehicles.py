@@ -293,7 +293,7 @@ class VehicleDAO:
         if not update_fields:
             cursor.close()
             self.pool.putconn(conn)
-            return vehicle_data
+            return None
 
         update_values["vehicle_id"] = vehicle_id
         

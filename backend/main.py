@@ -8,12 +8,14 @@ from dao.vehicles import Vehicle, UpdateVehicle
 from dao.drivers import Driver
 from dao.road_dao import Road, RoadUpdate
 from dao.ping_dao import PingCreate, PingUpdate
+from dao.trips import Trip, UpdateTrip
 from dao.vehicle_assignment_dao import VehicleAssignmentCreate, VehicleAssignmentUpdate
 from dao.parking_dao import ParkingAreaCreate, ParkingAreaUpdate
 from handler.vehicles import VehicleHandler, validate_payload_format
 from handler.drivers import DriverHandler
 from handler.road_handler import RoadHandler
 from handler.ping_handler import PingHandler
+from handler.trips import TripHandler
 from handler.vehicle_assignment_handler import VehicleAssignmentHandler
 from handler.parking_handler import ParkingHandler
 
@@ -246,6 +248,39 @@ async def get_vehicle_pings(
 ):
     return PingHandler().get_vehicle_pings(vehicle_id, limit=limit, offset=offset)
 
+
+# 5.5 Trip
+
+@app.post("/api/v1/trips", status_code=201, response_description="Trip created successfully.")
+async def create_trip(new_trip: Trip):
+    return TripHandler().create_trip(new_trip)
+
+@app.get("/api/v1/trips", status_code=200, response_description="Trip collection returned.")
+async def get_paginated_trips(limit: int, offset: int, vehicle_id: int | None = None, start_time: datetime | None = None, end_time: datetime | None = None):
+    if vehicle_id is None and start_time is None and end_time is None:
+        return TripHandler().get_paginated_trips(limit, offset)
+    elif vehicle_id is None:
+        return TripHandler().get_paginated_trips_by_timeframe(limit, offset, start_time, end_time)
+    elif start_time is None and end_time is None:
+        return TripHandler().get_paginated_trips_by_vehicle(limit, offset, vehicle_id)
+    else:
+        return TripHandler().get_paginated_trips_by_vehicle_timeframe(limit, offset, vehicle_id, start_time, end_time)
+
+@app.get("/api/v1/trips/{trip_id}", status_code=200, response_description="Trip returned successfully.")
+async def get_trip_by_id(trip_id: int):
+    return TripHandler().get_trip_by_id(trip_id)
+
+@app.put("/api/v1/trips/{trip_id}", status_code=200, response_description="Trip updated successfully.")
+async def update_trip(trip_id: int, trip_data: UpdateTrip):
+    return TripHandler().update_trip(trip_id, trip_data)
+
+@app.delete("/api/v1/trips/{trip_id}", status_code=200, response_description="Trip deleted.")
+async def delete_trip(trip_id: int):
+    return TripHandler().delete_trip(trip_id)
+
+@app.get("/api/v1/vehicles/{vehicle_id}/trips", status_code=200, response_description="Vehicle trips returned.")
+async def get_trips_by_vehicle(vehicle_id: int, limit: int, offset: int, start_time: datetime, end_time: datetime):
+    return TripHandler().get_trips_by_vehicle(vehicle_id, limit, offset, start_time, end_time)
 
 # ==========================================
 # VEHICLE ASSIGNMENTS ENDPOINTS
