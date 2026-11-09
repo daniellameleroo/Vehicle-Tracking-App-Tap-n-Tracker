@@ -177,3 +177,15 @@ class TripHandler:
                 result["end_geom"] = format_geojson(result["end_geom"])
             
             return result
+
+    def delete_trip(self, trip_id: int):
+        dao = TripDAO()
+        result = dao.delete_trip(trip_id)
+
+        if not result:
+            raise HTTPException(
+                status_code=404,
+                detail="trip_id does not exist."
+            )
+        else:
+            return {"message": "Part deleted", "trip_id": trip_id}

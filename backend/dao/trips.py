@@ -267,3 +267,19 @@ class TripDAO:
         self.pool.putconn(conn)
 
         return dict(updated_trip) if updated_trip is not None else None
+
+    def delete_trip(self, trip_id: int):
+        conn = self.pool.getconn()
+        cursor = conn.cursor(cursor_factory=DictCursor)
+
+        query = """
+                delete from trip where trip_id = %s;
+                """
+        cursor.execute(query, (trip_id,))
+        rows = cursor.rowcount
+        conn.commit()
+
+        cursor.close()
+        self.pool.putconn(conn)
+
+        return rows == 1
