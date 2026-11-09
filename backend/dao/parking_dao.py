@@ -245,7 +245,8 @@ class ParkingDAO:
             INSERT INTO public.parking_area (
                 name,
                 capacity,
-                geom
+                geom,
+                created_at
             )
             VALUES (
                 %(name)s,
@@ -253,7 +254,8 @@ class ParkingDAO:
                 ST_SetSRID(
                     ST_GeomFromGeoJSON(%(geom)s),
                     4326
-                )
+                ),
+                (now() AT TIME ZONE 'utc')
             )
             RETURNING parking_area_id
         """
