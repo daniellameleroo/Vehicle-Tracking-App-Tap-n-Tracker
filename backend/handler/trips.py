@@ -78,18 +78,37 @@ class TripHandler:
             
             return result
 
-    def get_paginated_trips(self, limit: int, offset: int):
+    def get_paginated_trips(self, limit: int, offset: int, vehicle_id: int = None, from_ts: datetime = None, to_ts: datetime = None):
         dao = TripDAO()
 
-        if limit < 0 or offset < 0:
+        for value in (from_ts, to_ts):
+            if value is not None and value.tzinfo is None:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Invalid query parameter values."
+                )
+
+        if from_ts is not None and to_ts is not None and from_ts > to_ts:
             raise HTTPException(
                 status_code=400,
                 detail="Invalid query parameter values."
             )
 
-        result = dao.get_paginated_trips(limit, offset)
+        from_ts = from_ts.astimezone(timezone.utc).replace(tzinfo=None) if from_ts is not None else None
+        to_ts = to_ts.astimezone(timezone.utc).replace(tzinfo=None) if to_ts is not None else None
 
-        return self.format_trip_response_paginated(result)
+        trips, count = dao.get_trips(limit, offset, vehicle_id, from_ts, to_ts)
+
+        for trip in trips:
+            trip["start_ts"] = format_rfc3339(trip["start_ts"])
+            trip["end_ts"] = format_rfc3339(trip["end_ts"])
+
+        return {
+            "items": trips,
+            "limit": limit,
+            "offset": offset,
+            "count": count
+        }
     
     def get_paginated_trips_by_timeframe(self, limit: int, offset: int, start_time: datetime, end_time: datetime):
         dao = TripDAO()
@@ -246,7 +265,7 @@ class TripHandler:
                 detail="trip_id does not exist."
             )
         else:
-            return {"message": "Part deleted", "trip_id": trip_id}
+            return {"message": "Trip deleted successfully.", "trip_id": trip_id}
 
     def get_trips_by_vehicle(self, vehicle_id: int, limit: int, offset: int, from_ts: datetime, to_ts: datetime):
         dao = TripDAO()

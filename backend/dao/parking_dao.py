@@ -26,7 +26,7 @@ class ParkingAreaCreate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: str = Field(min_length=1)
-    capacity: int | None = Field(default=None, ge=0)
+    capacity: int | None = Field(default=None, ge=0, le=2**63 - 1)
     geom: dict
 
     @field_validator("name")
@@ -56,7 +56,7 @@ class ParkingAreaUpdate(BaseModel):
     model_config = ConfigDict(extra="forbid")
 
     name: str | None = None
-    capacity: int | None = Field(default=None, ge=0)
+    capacity: int | None = Field(default=None, ge=0, le=2**63 - 1)
     geom: dict | None = None
 
     @model_validator(mode="after")

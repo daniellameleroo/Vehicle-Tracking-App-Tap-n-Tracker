@@ -7,6 +7,12 @@ from psycopg2 import errors
 
 
 async def validate_payload_format(request: Request, exc: RequestValidationError):
+    # Spec: GET /road-segments/geojson returns 422 when a query parameter fails type or range validation.
+    if request.url.path == "/api/v1/road-segments/geojson":
+        return JSONResponse(
+            status_code=422,
+            content={"detail": "A query parameter fails type or range validation."}
+        )
     return JSONResponse(
         status_code=400,
         content={"detail": "Malformed JSON or invalid payload shape."}

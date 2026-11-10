@@ -1,3 +1,4 @@
+import math
 from datetime import datetime
 from typing import Annotated, Optional
 from fastapi import FastAPI, Path, Query, HTTPException
@@ -108,8 +109,8 @@ async def delete_driver(driver_id: Annotated[int, Path(gt=0)]):
 # GET all road segments
 @app.get("/api/v1/road-segments")
 async def get_all_roads(
-    limit: int = Query(default=20, ge=0),
-    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=20, ge=0, le=MAX_BIGINT),
+    offset: int = Query(default=0, ge=0, le=MAX_BIGINT),
     name: str | None = None,
     min_speed_kph: int | None = None,
     max_speed_kph: int | None = None,
@@ -149,11 +150,11 @@ async def get_all_roads(
 # GET road segments as GeoJSON
 @app.get("/api/v1/road-segments/geojson")
 async def get_roads_geojson(
-    limit: int = 15000,
-    offset: int = 0,
+    limit: int = Query(default=15000, ge=0, le=15000),
+    offset: int = Query(default=0, ge=0, le=MAX_BIGINT),
     name: str | None = None,
-    min_speed_kph: int | None = None,
-    max_speed_kph: int | None = None
+    min_speed_kph: int | None = Query(default=None, ge=0),
+    max_speed_kph: int | None = Query(default=None, ge=0)
 ):
     result = RoadHandler().get_roads_geojson(
         limit=limit,
@@ -198,8 +199,8 @@ async def delete_road(road_id: int):
 
 @app.get("/api/v1/location-pings")
 async def list_location_pings(
-    limit: int = Query(default=100, ge=1, le=1000),
-    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=100, ge=0, le=1000),
+    offset: int = Query(default=0, ge=0, le=MAX_BIGINT),
     vehicle_id: int | None = Query(default=None, gt=0),
     from_ts: datetime | None = None,
     to_ts: datetime | None = None,
@@ -207,7 +208,20 @@ async def list_location_pings(
     min_lat: float | None = None,
     max_lon: float | None = None,
     max_lat: float | None = None,
+    bbox: str | None = None,
 ):
+    if bbox is not None:
+        try:
+            parts = [float(v) for v in bbox.split(",")]
+        except ValueError:
+            raise HTTPException(status_code=400, detail="Invalid query parameter values.")
+        if (len(parts) != 4 or not all(math.isfinite(v) for v in parts)
+                or not (-180 <= parts[0] < parts[2] <= 180 and -90 <= parts[1] < parts[3] <= 90)):
+            raise HTTPException(status_code=400, detail="Invalid query parameter values.")
+        return PingHandler().get_all_pings(
+            limit=limit, offset=offset, vehicle_id=vehicle_id,
+            from_ts=from_ts, to_ts=to_ts, bbox=parts,
+        )
     coords = [min_lon, min_lat, max_lon, max_lat]
     bbox = None
     if any(v is not None for v in coords):
@@ -243,10 +257,12 @@ async def delete_location_ping(ping_id: int):
 @app.get("/api/v1/vehicles/{vehicle_id}/pings")
 async def get_vehicle_pings(
     vehicle_id: int,
-    limit: int = Query(default=100, ge=1, le=1000),
-    offset: int = Query(default=0, ge=0),
+    limit: int = Query(default=100, ge=0, le=1000),
+    offset: int = Query(default=0, ge=0, le=MAX_BIGINT),
+    from_ts: datetime | None = None,
+    to_ts: datetime | None = None,
 ):
-    return PingHandler().get_vehicle_pings(vehicle_id, limit=limit, offset=offset)
+    return PingHandler().get_vehicle_pings(vehicle_id, limit=limit, offset=offset, from_ts=from_ts, to_ts=to_ts)
 
 
 # 5.5 Trip
@@ -256,26 +272,19 @@ async def create_trip(new_trip: Trip):
     return TripHandler().create_trip(new_trip)
 
 @app.get("/api/v1/trips", status_code=200, response_description="Trip collection returned.")
-async def get_paginated_trips(limit: int = Query(default=20, ge=0, le=MAX_BIGINT), offset: int = Query(default=0, ge=0, le=MAX_BIGINT), vehicle_id: int | None = None, start_time: datetime | None = None, end_time: datetime | None = None):
-    if vehicle_id is None and start_time is None and end_time is None:
-        return TripHandler().get_paginated_trips(limit, offset)
-    elif vehicle_id is None:
-        return TripHandler().get_paginated_trips_by_timeframe(limit, offset, start_time, end_time)
-    elif start_time is None and end_time is None:
-        return TripHandler().get_paginated_trips_by_vehicle(limit, offset, vehicle_id)
-    else:
-        return TripHandler().get_paginated_trips_by_vehicle_timeframe(limit, offset, vehicle_id, start_time, end_time)
+async def get_paginated_trips(limit: int = Query(default=20, ge=0, le=MAX_BIGINT), offset: int = Query(default=0, ge=0, le=MAX_BIGINT), vehicle_id: int | None = Query(default=None, gt=0, le=MAX_BIGINT), from_ts: datetime | None = None, to_ts: datetime | None = None, start_time: datetime | None = None, end_time: datetime | None = None):
+    return TripHandler().get_paginated_trips(limit, offset, vehicle_id, from_ts or start_time, to_ts or end_time)
 
 @app.get("/api/v1/trips/{trip_id}", status_code=200, response_description="Trip returned successfully.")
-async def get_trip_by_id(trip_id: int):
+async def get_trip_by_id(trip_id: Annotated[int, Path(gt=0)]):
     return TripHandler().get_trip_by_id(trip_id)
 
 @app.put("/api/v1/trips/{trip_id}", status_code=200, response_description="Trip updated successfully.")
-async def update_trip(trip_id: int, trip_data: UpdateTrip):
+async def update_trip(trip_id: Annotated[int, Path(gt=0)], trip_data: UpdateTrip):
     return TripHandler().update_trip(trip_id, trip_data)
 
 @app.delete("/api/v1/trips/{trip_id}", status_code=200, response_description="Trip deleted.")
-async def delete_trip(trip_id: int):
+async def delete_trip(trip_id: Annotated[int, Path(gt=0)]):
     return TripHandler().delete_trip(trip_id)
 
 @app.get("/api/v1/vehicles/{vehicle_id}/trips", status_code=200, response_description="Vehicle trips returned.")

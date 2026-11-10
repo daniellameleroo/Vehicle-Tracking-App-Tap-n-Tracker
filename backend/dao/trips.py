@@ -1,6 +1,6 @@
 from config.dbconfig import PG_DB_CONFIG, POOL_CONFIG
 import psycopg2
-from pydantic import BaseModel, Field, model_validator
+from pydantic import BaseModel, Field, field_validator, model_validator
 from typing import Optional
 from psycopg2.extras import DictCursor
 from psycopg2.pool import SimpleConnectionPool
@@ -10,12 +10,20 @@ from utils.utils import parse_geojson
 
 class Trip(BaseModel):
     trip_id : Optional[int] | None = None
-    vehicle_id : int
+    vehicle_id : int = Field(gt=0, le=2**63 - 1)
     start_ts : datetime
     end_ts : datetime
     start_geom : Optional[dict] | None = None
     end_geom : Optional[dict] | None = None
     distance_km : Optional[float] | None = Field(default=None, ge=0)
+
+    @field_validator("start_ts", "end_ts")
+    @classmethod
+    def require_timezone(cls, value):
+        if value.tzinfo is None:
+            raise ValueError("Timestamp must include a timezone")
+
+        return value
 
     @model_validator(mode="after")
     def validate_timestamp_order(self):
@@ -33,6 +41,14 @@ class UpdateTrip(BaseModel):
     start_geom : Optional[dict] | None = None
     end_geom : Optional[dict] | None = None
     distance_km : Optional[float] | None = Field(default=None, ge=0)
+
+    @field_validator("start_ts", "end_ts")
+    @classmethod
+    def require_timezone(cls, value):
+        if value is not None and value.tzinfo is None:
+            raise ValueError("Timestamp must include a timezone")
+
+        return value
 
     @model_validator(mode="after")
     def validate_timestamp_order(self):
@@ -202,6 +218,38 @@ class TripDAO:
         }
 
         return result
+
+    def get_trips(self, limit: int, offset: int, vehicle_id: int = None, from_ts: datetime = None, to_ts: datetime = None):
+        conn = self.pool.getconn()
+        cursor = conn.cursor(cursor_factory=DictCursor)
+
+        conditions = []
+        if vehicle_id is not None:
+            conditions.append("vehicle_id = %(vehicle_id)s")
+        if from_ts is not None:
+            conditions.append("start_ts >= %(from_ts)s")
+        if to_ts is not None:
+            conditions.append("end_ts <= %(to_ts)s")
+        where = " where " + " and ".join(conditions) if conditions else ""
+
+        params = {"limit": limit, "offset": offset, "vehicle_id": vehicle_id, "from_ts": from_ts, "to_ts": to_ts}
+
+        cursor.execute("select count(*) from trip" + where, params)
+        count = cursor.fetchone()[0]
+
+        query = f"""
+                select trip_id, vehicle_id, start_ts, end_ts, distance_km
+                from trip{where}
+                order by trip_id
+                limit %(limit)s offset %(offset)s;
+                """
+        cursor.execute(query, params)
+        trips = [dict(row) for row in cursor]
+
+        cursor.close()
+        self.pool.putconn(conn)
+
+        return trips, count
 
     def get_vehicle_trips(self, vehicle_id: int, limit: int, offset: int, from_ts: datetime = None, to_ts: datetime = None):
         conn = self.pool.getconn()

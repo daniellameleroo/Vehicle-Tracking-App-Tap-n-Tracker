@@ -77,12 +77,13 @@ class PingHandler:
         self._positive_id(ping_id, "ping_id")
         if not PingDAO().delete_ping(ping_id):
             raise HTTPException(status_code=404, detail="Location ping not found")
-        return {"message": "Location ping deleted successfully", "ping_id": ping_id}
+        return {"message": "Location ping deleted successfully.", "ping_id": ping_id}
 
-    def get_vehicle_pings(self, vehicle_id: int, limit=100, offset=0):
+    def get_vehicle_pings(self, vehicle_id: int, limit=100, offset=0, from_ts=None, to_ts=None):
         self._positive_id(vehicle_id, "vehicle_id")
         self._pagination(limit, offset)
+        self._validate_times(from_ts, to_ts)
         dao = PingDAO()
         if not dao.vehicle_exists(vehicle_id):
             raise HTTPException(status_code=404, detail="Vehicle not found")
-        return dao.get_all_pings(vehicle_id=vehicle_id, limit=limit, offset=offset)
+        return dao.get_vehicle_pings(vehicle_id, limit=limit, offset=offset, from_ts=from_ts, to_ts=to_ts)
