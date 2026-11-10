@@ -124,7 +124,7 @@ class VehicleDAO:
                 values (%(vehicle_type_id)s, %(vehicle_status_id)s, %(plate_number)s, %(make)s, %(model)s, %(year)s, %(created_at)s)
                 returning vehicle_id;
                 """
-        cursor.execute(query, new_vehicle.model_dump(exclude_none=True))
+        cursor.execute(query, new_vehicle.model_dump())
         vehicle_id = cursor.fetchone()[0]
 
         conn.commit()
@@ -140,6 +140,8 @@ class VehicleDAO:
         query = """
                 select * from vehicle limit %(limit)s offset %(offset)s;
                 """
+        cursor.execute("select count(*) from vehicle;")
+        count = cursor.fetchone()[0]
         cursor.execute(query, {"limit": limit, "offset": offset})
         vehicles : list[Vehicle] = []
         for row in cursor:
@@ -152,7 +154,7 @@ class VehicleDAO:
             "items": vehicles,
             "limit": limit,
             "offset": offset,
-            "count": len(vehicles)
+            "count": count
         }
 
         return result
@@ -170,6 +172,13 @@ class VehicleDAO:
                 limit %(limit)s 
                 offset %(offset)s;
                 """
+        cursor.execute("""
+                select count(*) from vehicle
+                inner join vehicle_status
+                on vehicle.vehicle_status_id = vehicle_status.vehicle_status_id
+                where vehicle_status.name = %(status)s;
+                """, {"status": status})
+        count = cursor.fetchone()[0]
         cursor.execute(query, {"status": status, "limit": limit, "offset": offset})
         vehicles : list[Vehicle] = []
         for row in cursor:
@@ -182,7 +191,7 @@ class VehicleDAO:
             "items": vehicles,
             "limit": limit,
             "offset": offset,
-            "count": len(vehicles),
+            "count": count,
             "status filter": status
         }
 
@@ -197,6 +206,11 @@ class VehicleDAO:
                 where plate_number like '%%' || %(plate_number)s || '%%' 
                 limit %(limit)s offset %(offset)s;
                 """
+        cursor.execute("""
+                select count(*) from vehicle
+                where plate_number like '%%' || %(plate_number)s || '%%';
+                """, {"plate_number": plate_number})
+        count = cursor.fetchone()[0]
         cursor.execute(query, {"plate_number": plate_number, "limit": limit, "offset": offset})
         vehicles : list[Vehicle] = []
         for row in cursor:
@@ -209,7 +223,7 @@ class VehicleDAO:
             "items": vehicles,
             "limit": limit,
             "offset": offset,
-            "count": len(vehicles),
+            "count": count,
             "plate number filter": plate_number
         }
 
@@ -229,6 +243,14 @@ class VehicleDAO:
                 limit %(limit)s 
                 offset %(offset)s;
                 """
+        cursor.execute("""
+                select count(*) from vehicle
+                inner join vehicle_status
+                on vehicle.vehicle_status_id = vehicle_status.vehicle_status_id
+                where vehicle_status.name = %(status)s
+                and plate_number like '%%' || %(plate_number)s || '%%';
+                """, {"status": status, "plate_number": plate_number})
+        count = cursor.fetchone()[0]
         cursor.execute(query, {"status": status, "plate_number": plate_number, "limit": limit, "offset": offset})
         vehicles : list[Vehicle] = []
         for row in cursor:
@@ -241,7 +263,7 @@ class VehicleDAO:
             "items": vehicles,
             "limit": limit,
             "offset": offset,
-            "count": len(vehicles),
+            "count": count,
             "plate number filter": plate_number,
             "status filter": status
         }
@@ -334,8 +356,8 @@ class VehicleDAO:
 
         query = """
                 select 
-                    v.vehicle_id, v.plate_number, vs.name, vk.name, ft.name, vt.emissions_rating, 
-                    lp.ts, ST_AsGeoJSON(lp.geom) as geom, lp.speed_kph, lp.heading_deg
+                    v.vehicle_id, v.plate_number, vs.name as status, vk.name as vehicle_kind, ft.name as fuel_type, vt.emissions_rating, 
+                    lp.ts as last_ts, ST_AsGeoJSON(lp.geom) as last_geom, lp.speed_kph, lp.heading_deg
                 from vehicle as v
                 inner join vehicle_status as vs on v.vehicle_status_id = vs.vehicle_status_id
                 inner join vehicle_type as vt on v.vehicle_type_id = vt.vehicle_type_id

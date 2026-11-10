@@ -45,7 +45,7 @@ async def create_vehicle(new_vehicle: Vehicle):
     return VehicleHandler().create_vehicle(new_vehicle)
 
 @app.get("/api/v1/vehicles", status_code=200, response_description="Vehicle collection returned successfully.")
-async def get_paginated_vehicles(limit: int, offset: int, plate_number: str | None = None, vehicle_status: str | None = None):
+async def get_paginated_vehicles(limit: int = Query(default=20, ge=0, le=MAX_BIGINT), offset: int = Query(default=0, ge=0, le=MAX_BIGINT), plate_number: str | None = None, vehicle_status: str | None = None):
     if plate_number is None and vehicle_status is None:
         return VehicleHandler().get_paginated_vehicles(limit, offset)
     elif plate_number is None:
@@ -56,18 +56,18 @@ async def get_paginated_vehicles(limit: int, offset: int, plate_number: str | No
         return VehicleHandler().get_paginated_vehicles_by_status_plate(limit, offset, plate_number, vehicle_status)
 
 @app.get("/api/v1/vehicles/{vehicle_id}", status_code=200, response_description="Vehicle returned successfully.")
-async def get_vehicle_by_id(vehicle_id: int):
+async def get_vehicle_by_id(vehicle_id: Annotated[int, Path(gt=0)]):
     return VehicleHandler().get_vehicle_by_id(vehicle_id)
 
 @app.put("/api/v1/vehicles/{vehicle_id}", status_code=200, response_description="Vehicle updated successfully.")
-async def update_vehicle(vehicle_id: int, vehicle_data: UpdateVehicle):
+async def update_vehicle(vehicle_id: Annotated[int, Path(gt=0)], vehicle_data: UpdateVehicle):
     return VehicleHandler().update_vehicle(vehicle_id, vehicle_data)
 
 @app.delete("/api/v1/vehicles/{vehicle_id}", status_code=200, response_description="Vehicle deleted successfully.")
-async def delete_vehicle(vehicle_id: int):
+async def delete_vehicle(vehicle_id: Annotated[int, Path(gt=0)]):
     return VehicleHandler().delete_vehicle(vehicle_id)
 
-@app.get("/api/v1/vehicles/{vehicle_id}/current_location", status_code=200, response_description="Current location returned.")
+@app.get("/api/v1/vehicles/{vehicle_id}/current-location", status_code=200, response_description="Current location returned.")
 async def get_vehicle_current_location(vehicle_id: int):
     return VehicleHandler().get_vehicle_current_location(vehicle_id)
 
@@ -256,7 +256,7 @@ async def create_trip(new_trip: Trip):
     return TripHandler().create_trip(new_trip)
 
 @app.get("/api/v1/trips", status_code=200, response_description="Trip collection returned.")
-async def get_paginated_trips(limit: int, offset: int, vehicle_id: int | None = None, start_time: datetime | None = None, end_time: datetime | None = None):
+async def get_paginated_trips(limit: int = Query(default=20, ge=0, le=MAX_BIGINT), offset: int = Query(default=0, ge=0, le=MAX_BIGINT), vehicle_id: int | None = None, start_time: datetime | None = None, end_time: datetime | None = None):
     if vehicle_id is None and start_time is None and end_time is None:
         return TripHandler().get_paginated_trips(limit, offset)
     elif vehicle_id is None:
@@ -279,8 +279,8 @@ async def delete_trip(trip_id: int):
     return TripHandler().delete_trip(trip_id)
 
 @app.get("/api/v1/vehicles/{vehicle_id}/trips", status_code=200, response_description="Vehicle trips returned.")
-async def get_trips_by_vehicle(vehicle_id: int, limit: int, offset: int, start_time: datetime, end_time: datetime):
-    return TripHandler().get_trips_by_vehicle(vehicle_id, limit, offset, start_time, end_time)
+async def get_trips_by_vehicle(vehicle_id: int, limit: int = Query(default=20, ge=0, le=MAX_BIGINT), offset: int = Query(default=0, ge=0, le=MAX_BIGINT), from_ts: datetime | None = None, to_ts: datetime | None = None, start_time: datetime | None = None, end_time: datetime | None = None):
+    return TripHandler().get_trips_by_vehicle(vehicle_id, limit, offset, from_ts or start_time, to_ts or end_time)
 
 # ==========================================
 # VEHICLE ASSIGNMENTS ENDPOINTS

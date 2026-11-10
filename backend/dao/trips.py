@@ -203,6 +203,35 @@ class TripDAO:
 
         return result
 
+    def get_vehicle_trips(self, vehicle_id: int, limit: int, offset: int, from_ts: datetime = None, to_ts: datetime = None):
+        conn = self.pool.getconn()
+        cursor = conn.cursor(cursor_factory=DictCursor)
+
+        where = "where vehicle_id = %(vehicle_id)s"
+        if from_ts is not None:
+            where += " and start_ts >= %(from_ts)s"
+        if to_ts is not None:
+            where += " and end_ts <= %(to_ts)s"
+
+        params = {"vehicle_id": vehicle_id, "limit": limit, "offset": offset, "from_ts": from_ts, "to_ts": to_ts}
+
+        cursor.execute(f"select count(*) from trip {where};", params)
+        count = cursor.fetchone()[0]
+
+        query = f"""
+                select trip_id, start_ts, end_ts, distance_km
+                from trip {where}
+                order by trip_id
+                limit %(limit)s offset %(offset)s;
+                """
+        cursor.execute(query, params)
+        trips = [dict(row) for row in cursor]
+
+        cursor.close()
+        self.pool.putconn(conn)
+
+        return trips, count
+
     def get_trip_by_id(self, trip_id: int):
         conn = self.pool.getconn()
         cursor = conn.cursor(cursor_factory=DictCursor)
