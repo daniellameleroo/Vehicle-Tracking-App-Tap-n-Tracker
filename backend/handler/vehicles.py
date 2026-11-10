@@ -3,9 +3,16 @@ from utils.utils import get_current_timestamp, format_rfc3339, format_geojson
 from fastapi import HTTPException, Request
 from fastapi.exceptions import RequestValidationError
 from fastapi.responses import JSONResponse
+from psycopg2 import errors
 
 
 async def validate_payload_format(request: Request, exc: RequestValidationError):
+    # Spec: GET /road-segments/geojson returns 422 when a query parameter fails type or range validation.
+    if request.url.path == "/api/v1/road-segments/geojson":
+        return JSONResponse(
+            status_code=422,
+            content={"detail": "A query parameter fails type or range validation."}
+        )
     return JSONResponse(
         status_code=400,
         content={"detail": "Malformed JSON or invalid payload shape."}
@@ -13,6 +20,17 @@ async def validate_payload_format(request: Request, exc: RequestValidationError)
 
 
 class VehicleHandler:
+    def format_vehicle(self, vehicle):
+        if vehicle is not None and vehicle.get("created_at") is not None and not isinstance(vehicle["created_at"], str):
+            vehicle["created_at"] = format_rfc3339(vehicle["created_at"])
+
+        return vehicle
+
+    def format_vehicles(self, result):
+        result["items"] = [self.format_vehicle(dict(vehicle)) for vehicle in result["items"]]
+
+        return result
+
     def create_vehicle(self, new_vehicle : Vehicle):
         dao = VehicleDAO()
 
@@ -43,7 +61,7 @@ class VehicleHandler:
                 detail="Invalid query parameter values."
             )
 
-        return dao.get_paginated_vehicles(limit, offset)
+        return self.format_vehicles(dao.get_paginated_vehicles(limit, offset))
 
     def get_paginated_vehicles_by_status(self, limit: int, offset: int, status: str):
         dao = VehicleDAO()
@@ -54,7 +72,7 @@ class VehicleHandler:
                 detail="Invalid query parameter values."
             )
         
-        return dao.get_paginated_vehicles_by_status(limit, offset, status)
+        return self.format_vehicles(dao.get_paginated_vehicles_by_status(limit, offset, status))
 
     def get_paginated_vehicles_by_plate(self, limit: int, offset: int, plate_number: str):
         dao = VehicleDAO()
@@ -65,7 +83,7 @@ class VehicleHandler:
                 detail="Invalid query parameter values."
             )
         
-        return dao.get_paginated_vehicles_by_plate(limit, offset, plate_number)
+        return self.format_vehicles(dao.get_paginated_vehicles_by_plate(limit, offset, plate_number))
 
     def get_paginated_vehicles_by_status_plate(self, limit: int, offset: int, plate_number: str, vehicle_status: str):
         dao = VehicleDAO()
@@ -76,16 +94,19 @@ class VehicleHandler:
                 detail="Invalid query parameter values."
             )
         
-        return dao.get_paginated_vehicles_by_status_plate(limit, offset, plate_number, vehicle_status)
+        return self.format_vehicles(dao.get_paginated_vehicles_by_status_plate(limit, offset, plate_number, vehicle_status))
 
     def get_vehicle_by_id(self, vehicle_id):
+        if vehicle_id < 1:
+            raise HTTPException(status_code=400, detail="vehicle_id is not a positive integer.")
+
         dao = VehicleDAO()
         result = dao.get_vehicle_by_id(vehicle_id)
 
         if result is None:
             raise HTTPException(status_code=404, detail="vehicle_id does not exist.")
         else:
-            return result
+            return self.format_vehicle(result)
 
     def update_vehicle(self, vehicle_id: int, vehicle_data: UpdateVehicle):
         dao = VehicleDAO()
@@ -124,11 +145,18 @@ class VehicleHandler:
                     detail="Malformed JSON or empty patch request."
                 )
 
-            return result
+            return self.format_vehicle(result)
 
     def delete_vehicle(self, vehicle_id: int):
         dao = VehicleDAO()
-        result = dao.delete_vehicle(vehicle_id)
+
+        try:
+            result = dao.delete_vehicle(vehicle_id)
+        except errors.ForeignKeyViolation:
+            raise HTTPException(
+                status_code=409,
+                detail="Vehicle is referenced by assignments, pings or trips."
+            )
 
         if not result:
             raise HTTPException(
@@ -136,7 +164,7 @@ class VehicleHandler:
                 detail="vehicle_id does not exist."
             )
         else:
-            return {"message": "Part deleted"}
+            return {"message": "Vehicle deleted successfully.", "vehicle_id": vehicle_id}
 
     def get_vehicle_current_location(self, vehicle_id: int):
         dao = VehicleDAO()
@@ -158,5 +186,6 @@ class VehicleHandler:
                 detail="Vehicle exists but has no recorded pings yet."
             )
         else:
-            result["geom"] = format_geojson(result["geom"])
+            result["last_geom"] = format_geojson(result["last_geom"])
+            result["last_ts"] = format_rfc3339(result["last_ts"])
             return result

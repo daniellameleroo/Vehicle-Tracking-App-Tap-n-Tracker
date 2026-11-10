@@ -6,7 +6,8 @@ from typing import Literal
 from config.dbconfig import PG_DB_CONFIG, POOL_CONFIG
 from psycopg2.extras import DictCursor
 from psycopg2.pool import SimpleConnectionPool
-from pydantic import BaseModel, Field, field_validator
+from pydantic import BaseModel, Field, field_validator, field_serializer
+from utils.utils import format_rfc3339
 
 # Temporary location of the global geometry module.
 # Update this import when the team decides its final location.
@@ -25,6 +26,10 @@ class Road(BaseModel):
     direction: Literal["both", "forward"] = "both"
     geom: dict
     created_at: datetime | None = None
+
+    @field_serializer("created_at")
+    def serialize_created_at(self, value):
+        return format_rfc3339(value) if value is not None else None
 
     @field_validator("name")
     @classmethod
@@ -272,7 +277,7 @@ class RoadDAO:
                     "name": row["name"],
                     "speed_limit_kph": row["speed_limit_kph"],
                     "created_at": (
-                        row["created_at"].isoformat()
+                        format_rfc3339(row["created_at"])
                         if row["created_at"] else None
                     )
                 }
@@ -447,7 +452,7 @@ class RoadDAO:
                         "is_oneway": row["is_oneway"],
                         "direction": row["direction"],
                         "created_at": (
-                            row["created_at"].isoformat()
+                            format_rfc3339(row["created_at"])
                             if row["created_at"] else None
                         )
                     }

@@ -27,7 +27,7 @@ class PingCreate(BaseModel):
     vehicle_id: int = Field(gt=0)
     ts: datetime
     geom: dict
-    speed_kph: float = Field(ge=0, allow_inf_nan=False)
+    speed_kph: float | None = Field(default=None, ge=0, allow_inf_nan=False)
     heading_deg: float | None = Field(
         default=None,
         ge=0,
@@ -130,7 +130,7 @@ class Ping(BaseModel):
     vehicle_id: int
     ts: datetime
     geom: dict
-    speed_kph: float
+    speed_kph: float | None = None
     heading_deg: float | None = None
 
     @field_serializer("ts")
@@ -369,6 +369,58 @@ class PingDAO:
             })
 
         return {
+            "items": items,
+            "limit": limit,
+            "offset": offset,
+            "count": total
+        }
+
+    # ==========================================
+    # GET /api/v1/vehicles/{vehicle_id}/pings
+    # ==========================================
+    def get_vehicle_pings(self, vehicle_id, limit=100, offset=0, from_ts=None, to_ts=None):
+
+        conditions = ["vehicle_id = %s"]
+        params = [vehicle_id]
+
+        if from_ts is not None:
+            conditions.append("ts >= %s")
+            params.append(self._utc_for_database(from_ts))
+
+        if to_ts is not None:
+            conditions.append("ts <= %s")
+            params.append(self._utc_for_database(to_ts))
+
+        where = " WHERE " + " AND ".join(conditions)
+
+        count_query = "SELECT COUNT(*) FROM public.location_ping" + where
+        select_query = f"""
+            SELECT {self._PING_COLUMNS}
+            FROM public.location_ping
+        """ + where + """
+            ORDER BY ts, ping_id
+            LIMIT %s OFFSET %s
+        """
+
+        with self._cursor() as cursor:
+            cursor.execute(count_query, tuple(params))
+            total = cursor.fetchone()[0]
+            cursor.execute(select_query, tuple(params + [limit, offset]))
+            rows = cursor.fetchall()
+
+        items = []
+        for row in rows:
+            ping = self._to_ping(row).model_dump(mode="json")
+            items.append({
+                "ping_id": ping["ping_id"],
+                "ts": ping["ts"],
+                "geom": ping["geom"],
+                "speed_kph": ping["speed_kph"],
+                "heading_deg": ping["heading_deg"]
+            })
+
+        return {
+            "vehicle_id": vehicle_id,
             "items": items,
             "limit": limit,
             "offset": offset,

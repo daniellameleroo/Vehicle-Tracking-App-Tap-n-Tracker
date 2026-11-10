@@ -180,7 +180,7 @@ class RoadHandler:
             )
 
         return {
-            "message": "Road segment deleted successfully",
+            "message": "Road segment deleted successfully.",
             "road_id": road_id
         }
 
@@ -197,10 +197,10 @@ class RoadHandler:
         max_speed_kph=None
     ):
 
-        if limit < 1 or limit > 15000:
+        if limit < 0:
             raise HTTPException(
                 status_code=400,
-                detail="limit must be between 1 and 15000"
+                detail="limit must be a non-negative integer"
             )
 
         if offset < 0:

@@ -50,11 +50,17 @@ class TripHandler:
             new_trip.start_ts = new_trip.start_ts.astimezone(timezone.utc).replace(tzinfo=None)
             new_trip.end_ts = new_trip.end_ts.astimezone(timezone.utc).replace(tzinfo=None)
 
-            if new_trip.start_geom is not None:
-                new_trip.start_geom = GeometryUtils.validate_point(new_trip.start_geom)
+            try:
+                if new_trip.start_geom is not None:
+                    new_trip.start_geom = GeometryUtils.validate_point(new_trip.start_geom)
 
-            if new_trip.end_geom is not None:
-                new_trip.end_geom = GeometryUtils.validate_point(new_trip.end_geom)
+                if new_trip.end_geom is not None:
+                    new_trip.end_geom = GeometryUtils.validate_point(new_trip.end_geom)
+            except ValueError:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Malformed geometry or invalid JSON."
+                )
 
             result = dao.create_trip(new_trip)
 
@@ -72,18 +78,37 @@ class TripHandler:
             
             return result
 
-    def get_paginated_trips(self, limit: int, offset: int):
+    def get_paginated_trips(self, limit: int, offset: int, vehicle_id: int = None, from_ts: datetime = None, to_ts: datetime = None):
         dao = TripDAO()
 
-        if limit < 0 or offset < 0:
+        for value in (from_ts, to_ts):
+            if value is not None and value.tzinfo is None:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Invalid query parameter values."
+                )
+
+        if from_ts is not None and to_ts is not None and from_ts > to_ts:
             raise HTTPException(
                 status_code=400,
                 detail="Invalid query parameter values."
             )
 
-        result = dao.get_paginated_trips(limit, offset)
+        from_ts = from_ts.astimezone(timezone.utc).replace(tzinfo=None) if from_ts is not None else None
+        to_ts = to_ts.astimezone(timezone.utc).replace(tzinfo=None) if to_ts is not None else None
 
-        return self.format_trip_response_paginated(result)
+        trips, count = dao.get_trips(limit, offset, vehicle_id, from_ts, to_ts)
+
+        for trip in trips:
+            trip["start_ts"] = format_rfc3339(trip["start_ts"])
+            trip["end_ts"] = format_rfc3339(trip["end_ts"])
+
+        return {
+            "items": trips,
+            "limit": limit,
+            "offset": offset,
+            "count": count
+        }
     
     def get_paginated_trips_by_timeframe(self, limit: int, offset: int, start_time: datetime, end_time: datetime):
         dao = TripDAO()
@@ -152,6 +177,12 @@ class TripHandler:
         dao = TripDAO()
         current_trip_data = dao.get_trip_by_id(trip_id)
 
+        if current_trip_data is None:
+            raise HTTPException(
+                status_code=404,
+                detail="trip_id or referenced vehicle_id does not exist."
+            )
+
         final_start_ts = (
             trip_data.start_ts.astimezone(timezone.utc).replace(tzinfo=None)
             if trip_data.start_ts is not None
@@ -190,11 +221,17 @@ class TripHandler:
             if trip_data.end_ts is not None:
                 trip_data.end_ts = trip_data.end_ts.astimezone(timezone.utc).replace(tzinfo=None)
 
-            if trip_data.start_geom is not None:
-                trip_data.start_geom = GeometryUtils.validate_point(trip_data.start_geom)
+            try:
+                if trip_data.start_geom is not None:
+                    trip_data.start_geom = GeometryUtils.validate_point(trip_data.start_geom)
 
-            if trip_data.end_geom is not None:
-                trip_data.end_geom = GeometryUtils.validate_point(trip_data.end_geom)
+                if trip_data.end_geom is not None:
+                    trip_data.end_geom = GeometryUtils.validate_point(trip_data.end_geom)
+            except ValueError:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Malformed geometry or invalid JSON."
+                )
 
             result = dao.update_trip(trip_id, trip_data)
 
@@ -228,25 +265,49 @@ class TripHandler:
                 detail="trip_id does not exist."
             )
         else:
-            return {"message": "Part deleted", "trip_id": trip_id}
+            return {"message": "Trip deleted successfully.", "trip_id": trip_id}
 
-    def get_trips_by_vehicle(self, vehicle_id: int, limit: int, offset: int, start_time: datetime, end_time: datetime):
+    def get_trips_by_vehicle(self, vehicle_id: int, limit: int, offset: int, from_ts: datetime, to_ts: datetime):
         dao = TripDAO()
+
+        if vehicle_id < 1:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid query parameters."
+            )
+
+        for value in (from_ts, to_ts):
+            if value is not None and value.tzinfo is None:
+                raise HTTPException(
+                    status_code=400,
+                    detail="Invalid query parameters."
+                )
+
+        if from_ts is not None and to_ts is not None and from_ts > to_ts:
+            raise HTTPException(
+                status_code=400,
+                detail="Invalid query parameters."
+            )
 
         if VehicleDAO().get_vehicle_by_id(vehicle_id) is None:
             raise HTTPException(
                 status_code=404,
                 detail="vehicle_id does not exist."
             )
-        elif limit < 0 or offset < 0:
-            raise HTTPException(
-                status_code=400,
-                detail="Invalid query parameters."
-            )
-        else:
-            result = dao.get_paginated_trips_by_vehicle_timeframe(limit, offset, vehicle_id, start_time, end_time)
-            
-            result["start time filter"] = format_rfc3339(start_time)
-            result["end time filter"] = format_rfc3339(end_time)
 
-            return result
+        from_ts = from_ts.astimezone(timezone.utc).replace(tzinfo=None) if from_ts is not None else None
+        to_ts = to_ts.astimezone(timezone.utc).replace(tzinfo=None) if to_ts is not None else None
+
+        trips, count = dao.get_vehicle_trips(vehicle_id, limit, offset, from_ts, to_ts)
+
+        for trip in trips:
+            trip["start_ts"] = format_rfc3339(trip["start_ts"])
+            trip["end_ts"] = format_rfc3339(trip["end_ts"])
+
+        return {
+            "vehicle_id": vehicle_id,
+            "items": trips,
+            "limit": limit,
+            "offset": offset,
+            "count": count
+        }

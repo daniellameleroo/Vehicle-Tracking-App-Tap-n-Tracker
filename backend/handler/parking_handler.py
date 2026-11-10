@@ -44,7 +44,7 @@ class ParkingHandler:
                 detail="limit must be between 0 and 1000"
             )
 
-        if type(offset) is not int or offset < 0:
+        if type(offset) is not int or offset < 0 or offset > 2**63 - 1:
             raise HTTPException(
                 status_code=400,
                 detail="offset must be non-negative"
