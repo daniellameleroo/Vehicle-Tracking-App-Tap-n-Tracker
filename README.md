@@ -385,3 +385,229 @@ __pycache__/
 - [x] 32,752 official records imported into Render.
 - [x] Database validation completed with zero warnings.
 - [x] Read-only validation account created and tested.
+
+## 11. Phase II – REST API Development
+
+### Project Overview
+
+Phase II extends the Car Tracking Database Project by implementing a RESTful API using Python, FastAPI, PostgreSQL 17, and PostGIS.
+
+The API provides endpoints for managing vehicle information, drivers, road segments, parking areas, GPS location records, vehicle assignments, and other project entities.
+
+The application follows the **Handler/DAO architecture** required for the project.
+
+### Technologies Used
+
+| Technology | Purpose |
+|---|---|
+| Python | Backend programming language |
+| FastAPI | REST API framework |
+| Pydantic | Request validation and data models |
+| PostgreSQL 17 | Relational database |
+| PostGIS | Geographic data management |
+| psycopg2 | PostgreSQL database connectivity |
+| SimpleConnectionPool | Database connection pooling |
+| Uvicorn | ASGI application server |
+| Docker | Local PostgreSQL testing environment |
+| Render | Cloud database and API deployment |
+| Swagger UI | Interactive API documentation |
+
+### Backend Architecture
+
+The REST API follows a layered architecture:
+
+**Main → Handler → DAO → PostgreSQL**
+
+- **main.py:** Defines the REST API endpoints and receives HTTP requests.
+- **Handler:** Implements business rules, validates requests, and manages HTTP errors.
+- **DAO:** Executes SQL queries and database operations.
+- **Pydantic Models:** Define and validate request and response data structures.
+- **GeometryUtils:** Provides reusable GeoJSON geometry validation and conversion.
+
+This architecture separates the API routing, business logic, and database access layers.
+
+### Backend Directory Structure
+
+```text
+backend/
+├── main.py
+├── config/
+│   └── dbconfig.py
+├── dao/
+│   ├── road_dao.py
+│   ├── ping_dao.py
+│   ├── parking_dao.py
+│   └── ...
+├── handler/
+│   ├── road_handler.py
+│   ├── ping_handler.py
+│   ├── parking_handler.py
+│   └── ...
+└── utils/
+    └── geometry.py
+```
+
+Additional DAO and Handler modules implement the remaining project entities.
+
+### API Endpoints
+
+All API endpoints use the `/api/v1` prefix.
+
+| Resource | Supported Operations |
+|---|---|
+| Vehicles | GET, POST, PUT, DELETE |
+| Drivers | GET, POST, PUT, DELETE |
+| Road Segments | GET, POST, PUT, DELETE |
+| Parking Areas | GET, POST, PUT, DELETE |
+| Location Pings | GET, POST, PUT, DELETE |
+| Vehicle Assignments | GET, POST, PUT, DELETE |
+
+Additional endpoints include:
+
+- `GET /api/v1/road-segments/geojson`
+- `GET /api/v1/vehicles/{vehicle_id}/pings`
+- `GET /api/v1/vehicles/{vehicle_id}/current_location`
+
+Endpoint parameters, JSON request formats, and response structures are documented in Swagger UI.
+
+### GeoJSON and PostGIS
+
+The API supports geographic data using GeoJSON and PostGIS.
+
+Supported geometry types include:
+
+- **Point:** GPS location records.
+- **LineString:** Road segments.
+- **Polygon:** Parking areas.
+
+The GeometryUtils class provides common geometry validation and conversion methods.
+
+Geographic data is handled using SRID 4326 (WGS84).
+
+PostGIS functions include:
+
+- `ST_GeomFromGeoJSON`
+- `ST_AsGeoJSON`
+- `ST_SetSRID`
+- `ST_Intersects`
+- `ST_MakeEnvelope`
+- `ST_IsValid`
+
+### Running the API Locally
+
+Open PowerShell in the repository's root directory.
+
+Create a Python virtual environment if one does not already exist:
+
+```powershell
+python -m venv .venv
+```
+
+Install project dependencies:
+
+```powershell
+.\.venv\Scripts\python.exe -m pip install -r requirements.txt
+```
+
+Configure the `DATABASE_URL` environment variable using a local PostgreSQL connection.
+
+Start Docker Desktop and verify that the local database is running.
+
+Navigate to the backend directory:
+
+```powershell
+cd backend
+```
+
+Start the FastAPI server:
+
+```powershell
+& "..\.venv\Scripts\python.exe" -m uvicorn main:app --reload
+```
+
+The local application will be available at:
+
+```text
+http://127.0.0.1:8000
+```
+
+Swagger UI:
+
+```text
+http://127.0.0.1:8000/docs
+```
+
+### API Deployment on Render
+
+The FastAPI application is deployed as a Render Web Service.
+
+**Public API URL:**
+
+[https://car-tracking-api-poic.onrender.com](https://car-tracking-api-poic.onrender.com)
+
+**Swagger UI:**
+
+[https://car-tracking-api-poic.onrender.com/docs](https://car-tracking-api-poic.onrender.com/docs#/)
+
+Render Web Service configuration:
+
+| Setting | Configuration |
+|---|---|
+| Runtime | Python |
+| Root Directory | Repository root |
+| Build Command | `pip install -r requirements.txt` |
+| Start Command | `uvicorn main:app --app-dir backend --host 0.0.0.0 --port $PORT` |
+| Database | PostgreSQL 17 with PostGIS |
+
+The application connects to the database using the `DATABASE_URL` environment variable.
+
+The Render Internal Database URL is configured securely within the Web Service environment settings.
+
+Database credentials are not included in the repository.
+
+### API Testing
+
+Swagger UI provides an interactive interface for testing API endpoints.
+
+For each endpoint, users can inspect:
+
+- Request parameters
+- JSON request bodies
+- HTTP response codes
+- Response formats
+- Validation errors
+
+Expected HTTP status codes include:
+
+| HTTP Code | Description |
+|---|---|
+| 200 | Successful request |
+| 201 | Resource created |
+| 400 | Invalid request |
+| 404 | Resource not found |
+| 422 | Validation error, where applicable |
+| 500 | Internal server error |
+
+CRUD operations should be tested against the local Docker database to prevent modifications to production data.
+
+The deployed API can be checked using read-only GET requests.
+
+### Security and Environment Configuration
+
+- Database credentials are managed using environment variables.
+- The `.env` file must not be committed to GitHub.
+- Production credentials should not be exposed in application logs.
+- PostgreSQL permissions should be restricted according to each account's responsibilities.
+- Test records should not remain in the production database.
+
+### Phase II Deployment Status
+
+- [x] REST API developed using FastAPI.
+- [x] Handler/DAO architecture implemented.
+- [x] Pydantic request models integrated.
+- [x] PostGIS geometry operations incorporated.
+- [x] API Web Service deployed to Render.
+- [x] Swagger UI accessible through the public URL.
+- [ ] Complete endpoint validation and regression testing.
+- [ ] Verify all API responses against the Phase II specification.
+- [ ] Confirm final production database configuration.
