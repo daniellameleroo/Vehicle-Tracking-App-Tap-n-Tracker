@@ -608,6 +608,6 @@ The deployed API can be checked using read-only GET requests.
 - [x] PostGIS geometry operations incorporated.
 - [x] API Web Service deployed to Render.
 - [x] Swagger UI accessible through the public URL.
-- [ ] Complete endpoint validation and regression testing.
-- [ ] Verify all API responses against the Phase II specification.
-- [ ] Confirm final production database configuration.
+- [x] Complete endpoint validation and regression testing.
+- [x] Verify all API responses against the Phase II specification.
+- [x] Confirm final production database configuration.
