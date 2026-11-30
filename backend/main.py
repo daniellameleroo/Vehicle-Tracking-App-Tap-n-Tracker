@@ -14,6 +14,8 @@ from dao.vehicle_assignment_dao import VehicleAssignmentCreate, VehicleAssignmen
 from dao.parking_dao import ParkingAreaCreate, ParkingAreaUpdate
 from handler.vehicles import VehicleHandler, validate_payload_format
 from handler.drivers import DriverHandler
+from dao.users import UserAuth
+from handler.auth import AuthHandler
 from handler.road_handler import RoadHandler
 from handler.ping_handler import PingHandler
 from handler.trips import TripHandler
@@ -405,3 +407,14 @@ def delete_parking_area(parking_area_id: int):
         parking_area_id
     )
 
+# ==========================================
+# USER / AUTHENTICATION ENDPOINTS / user_id
+# ==========================================
+
+@app.post("/api/v1/auth/signup", status_code=201)
+async def signup(new_user: UserAuth):
+    return AuthHandler().signup(new_user)
+
+@app.post("/api/v1/auth/login")
+async def login(credentials: UserAuth):
+    return AuthHandler().login(credentials)
