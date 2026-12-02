@@ -236,6 +236,17 @@ async def list_location_pings(
     )
 
 
+
+# ==========================================
+# GET /api/v1/location-pings/latest
+# ==========================================
+
+@app.get("/api/v1/location-pings/latest", status_code=200)
+async def get_latest_location_pings(
+    bbox: str | None = None
+):
+    return PingHandler().get_latest_pings(bbox=bbox)
+
 @app.get("/api/v1/location-pings/{ping_id}")
 async def get_location_ping(ping_id: int):
     return PingHandler().get_ping_by_id(ping_id)
