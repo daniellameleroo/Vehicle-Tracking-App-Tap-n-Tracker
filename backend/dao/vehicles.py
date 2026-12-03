@@ -5,6 +5,7 @@ from typing import Optional
 from psycopg2.extras import DictCursor
 from psycopg2.pool import SimpleConnectionPool
 from datetime import datetime
+from utils.utils import format_geojson
 
 
 class Vehicle(BaseModel):
@@ -375,3 +376,30 @@ class VehicleDAO:
         self.pool.putconn(conn)
 
         return dict(vehicle) if vehicle is not None else None
+
+    def get_vehicle_breadcrumbs(self, vehicle_id, start_ts, end_ts):
+        conn = self.pool.getconn()
+        cursor = conn.cursor(cursor_factory=DictCursor)
+
+        query = """
+                select lp.ping_id, lp.ts, ST_AsGeoJSON(lp.geom) as geometry, lp.speed_kph, lp.heading_deg, trip_id 
+                from vehicle as v 
+                inner join location_ping as lp on v.vehicle_id = lp.vehicle_id 
+                inner join trip as t on v.vehicle_id = t.vehicle_id 
+                where v.vehicle_id = %(vehicle_id)s and lp.ts > %(start_ts)s and lp.ts < %(end_ts)s
+                order by trip_id, lp.ts;
+                """
+        cursor.execute(query, {"vehicle_id": vehicle_id, "start_ts": start_ts, "end_ts": end_ts})
+        breadcrumbs = cursor.fetchall()
+
+        cursor.close()
+        self.pool.putconn(conn)
+
+        result = []
+        for row in breadcrumbs:
+            item = dict(row)
+            if item.get("geometry"):
+                item["geometry"] = format_geojson(item["geometry"])
+            result.append(item)
+
+        return result

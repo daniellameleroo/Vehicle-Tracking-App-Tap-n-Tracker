@@ -189,3 +189,21 @@ class VehicleHandler:
             result["last_geom"] = format_geojson(result["last_geom"])
             result["last_ts"] = format_rfc3339(result["last_ts"])
             return result
+
+    def get_vehicle_breadcrumbs(self, vehicle_id, start_ts, end_ts):
+        dao = VehicleDAO()
+        temp = dao.get_vehicle_by_id(vehicle_id)
+
+        if temp is None:
+            raise HTTPException(
+                status_code=404,
+                detail="vehicle_id does not exist."
+            )
+        elif start_ts >= end_ts:
+            raise HTTPException(
+                status_code=400,
+                detail="end_ts must be greater than start_ts."
+            )
+
+        result = dao.get_vehicle_breadcrumbs(vehicle_id, start_ts, end_ts)
+        return result
