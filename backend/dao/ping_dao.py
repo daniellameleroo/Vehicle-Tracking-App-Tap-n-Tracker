@@ -593,3 +593,88 @@ class PingDAO:
             formatted_result.append(item)
 
         return formatted_result
+ # ==========================================
+    # GET /api/v1/location-pings/latest
+    # ==========================================
+
+    def get_latest_pings(self, bbox=None):
+        """
+        Return the latest ping for each vehicle.
+        Apply bbox only after selecting the latest pings.
+        """
+
+        query = """
+            SELECT
+                latest.ping_id,
+                latest.vehicle_id,
+                v.plate_number,
+                latest.ts,
+                latest.speed_kph,
+                ST_AsGeoJSON(latest.geom) AS geom
+            FROM (
+                SELECT DISTINCT ON (vehicle_id)
+                    ping_id,
+                    vehicle_id,
+                    ts,
+                    speed_kph,
+                    geom
+                FROM public.location_ping
+                ORDER BY
+                    vehicle_id,
+                    ts DESC NULLS LAST,
+                    ping_id DESC
+            ) AS latest
+            JOIN public.vehicle AS v
+                ON v.vehicle_id = latest.vehicle_id
+        """
+
+        params = []
+
+        if bbox is not None:
+            query += """
+                WHERE ST_Intersects(
+                    latest.geom,
+                    ST_MakeEnvelope(
+                        %s, %s, %s, %s, 4326
+                    )
+                )
+            """
+            params.extend(bbox)
+
+        query += " ORDER BY latest.vehicle_id"
+
+        with self._cursor() as cursor:
+            cursor.execute(query, tuple(params))
+            rows = cursor.fetchall()
+
+        items = []
+
+        for row in rows:
+            ts = row["ts"]
+
+            if ts is not None:
+                if ts.tzinfo is None:
+                    ts = ts.replace(tzinfo=timezone.utc)
+
+                ts = (
+                    ts.astimezone(timezone.utc)
+                    .isoformat()
+                    .replace("+00:00", "Z")
+                )
+
+            items.append({
+                "vehicle_id": row["vehicle_id"],
+                "plate_number": row["plate_number"],
+                "ping_id": row["ping_id"],
+                "ts": ts,
+                "speed_kph": row["speed_kph"],
+                "geom": GeometryUtils.decode_geometry(
+                    row["geom"]
+                )
+            })
+
+        return {
+            "items": items,
+            "count": len(items)
+        }
+

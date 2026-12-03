@@ -88,6 +88,54 @@ class PingHandler:
             raise HTTPException(status_code=404, detail="Vehicle not found")
         return dao.get_vehicle_pings(vehicle_id, limit=limit, offset=offset, from_ts=from_ts, to_ts=to_ts)
 
+    # ==========================================
+    # GET /api/v1/location-pings/daily-count
+    # ==========================================
+    
     def get_daily_ping_count(self):
         dao = PingDAO()
         return PingDAO().get_daily_ping_count()
+     
+    # ==========================================
+    # GET /api/v1/location-pings/latest
+    # ==========================================
+
+    def get_latest_pings(self, bbox=None):
+        """
+        Retrieve the latest location ping for each vehicle.
+        Validate bbox before querying the database.
+        """
+
+        parsed_bbox = None
+
+        if bbox is not None:
+            try:
+                coordinates = [
+                    float(value.strip())
+                    for value in bbox.split(",")
+                ]
+            except (ValueError, AttributeError):
+                raise HTTPException(
+                    status_code=400,
+                    detail="bbox must contain four numeric coordinates"
+                )
+
+            if len(coordinates) != 4:
+                raise HTTPException(
+                    status_code=400,
+                    detail="bbox must contain exactly four coordinates"
+                )
+
+            parsed_bbox = self._validate_bbox(coordinates)
+
+            min_lon, min_lat, max_lon, max_lat = parsed_bbox
+
+            if min_lon >= max_lon or min_lat >= max_lat:
+                raise HTTPException(
+                    status_code=400,
+                    detail="bbox minimum coordinates must be less than maximum coordinates"
+                )
+
+        return PingDAO().get_latest_pings(
+            bbox=parsed_bbox
+        )
