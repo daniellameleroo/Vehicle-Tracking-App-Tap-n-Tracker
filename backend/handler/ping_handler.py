@@ -87,3 +87,7 @@ class PingHandler:
         if not dao.vehicle_exists(vehicle_id):
             raise HTTPException(status_code=404, detail="Vehicle not found")
         return dao.get_vehicle_pings(vehicle_id, limit=limit, offset=offset, from_ts=from_ts, to_ts=to_ts)
+
+    def get_daily_ping_count(self):
+        dao = PingDAO()
+        return PingDAO().get_daily_ping_count()
