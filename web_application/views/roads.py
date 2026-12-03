@@ -51,7 +51,7 @@ def show_map(roads, bbox, selected_road):
         popup=folium.GeoJsonPopup(fields=popup_fields, aliases=popup_aliases)
     )
     layer.add_to(road_map)
-    bounds = layer.get_bounds()
+    bounds = None
 
     if bbox:
         min_lon, min_lat, max_lon, max_lat = bbox
@@ -67,7 +67,8 @@ def show_map(roads, bbox, selected_road):
         selected_layer.add_to(road_map)
         bounds = selected_layer.get_bounds()
 
-    road_map.fit_bounds(bounds, max_zoom=17)
+    if bounds:
+        road_map.fit_bounds(bounds, max_zoom=17)
     st_folium(road_map, height=550, use_container_width=True, returned_objects=[])
 
 
