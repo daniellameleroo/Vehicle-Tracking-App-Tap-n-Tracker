@@ -30,38 +30,58 @@ def load_breadcrumb(vehicle_id, start_ts, end_ts):
     return data
 
 
-def show_map(pings):
+def to_lat_lon(ping):
+    lon, lat = ping["geometry"]["coordinates"]
+    return [lat, lon]
+
+
+def show_map(pings, selected_trip):
     road_map = folium.Map(location=[18.22, -67.14], zoom_start=13)
     trip_ids = list(dict.fromkeys(ping["trip_id"] for ping in pings))
     trip_colors = {trip_id: TRIP_COLORS[index % len(TRIP_COLORS)] for index, trip_id in enumerate(trip_ids)}
+    shown_trips = [selected_trip] if selected_trip is not None else trip_ids
 
-    for trip_id in trip_ids:
-        points = [
-            [ping["geometry"]['coordinates'][1], ping["geometry"]["coordinates"][0]]
-            for ping in pings if ping["trip_id"] == trip_id
-        ]
+    for trip_id in shown_trips:
+        trip_pings = [ping for ping in pings if ping["trip_id"] == trip_id]
+        points = [to_lat_lon(ping) for ping in trip_pings]
         label = f"Trip {trip_id}" if trip_id is not None else "No trip"
         folium.PolyLine(points, color=trip_colors[trip_id], weight=5, tooltip=label).add_to(road_map)
 
-    for ping in pings:
-        lon, lat = ping["geometry"]["coordinates"]
-        folium.CircleMarker(
-            [lat, lon],
-            radius=4,
-            color=trip_colors[ping["trip_id"]],
-            fill=True,
-            fill_opacity=1,
-            popup=f"Ping {ping['ping_id']}<br>{ping['ts']}<br>Trip {ping['trip_id']}<br>{ping['speed_kph']} km/h"
-        ).add_to(road_map)
+        for ping in trip_pings:
+            folium.CircleMarker(
+                to_lat_lon(ping),
+                radius=3,
+                color=trip_colors[trip_id],
+                fill=True,
+                fill_opacity=1,
+                popup=f"Ping {ping['ping_id']}<br>{ping['ts']}<br>Trip {ping['trip_id']}<br>{ping['speed_kph']} km/h"
+            ).add_to(road_map)
 
-    first = pings[0]["geometry"]["coordinates"]
-    last = pings[-1]["geometry"]["coordinates"]
-    folium.Marker([first[1], first[0]], tooltip="Start", icon=folium.Icon(color="green", icon="play")).add_to(road_map)
-    folium.Marker([last[1], last[0]], tooltip="End", icon=folium.Icon(color="red", icon="stop")).add_to(road_map)
+        folium.Marker(points[0], tooltip=f"{label} start", icon=folium.Icon(color="green", icon="play")).add_to(road_map)
+        folium.Marker(points[-1], tooltip=f"{label} end", icon=folium.Icon(color="red", icon="stop")).add_to(road_map)
 
-    all_points = [[ping["geometry"]["coordinates"][1], ping["geometry"]["coordinates"][0]] for ping in pings]
-    road_map.fit_bounds(all_points, max_zoom=17)
+    shown_points = [to_lat_lon(ping) for ping in pings if ping["trip_id"] in shown_trips]
+    road_map.fit_bounds(shown_points, max_zoom=17)
     st_folium(road_map, height=550, use_container_width=True, returned_objects=[])
+
+
+DEFAULT_FORM = {
+    "breadcrumb_start_date": date(2025, 11, 4),
+    "breadcrumb_start_time": time(13, 0),
+    "breadcrumb_end_date": date(2025, 11, 4),
+    "breadcrumb_end_time": time(15, 0)
+}
+
+
+def clear_search():
+    st.session_state.pop("breadcrumb_vehicle_id", None)
+    st.session_state.pop("breadcrumb_vehicle", None)
+    for key, value in DEFAULT_FORM.items():
+        st.session_state[key] = value
+
+
+for key, value in DEFAULT_FORM.items():
+    st.session_state.setdefault(key, value)
 
 
 st.title("Vehicle Breadcrumbs")
@@ -79,14 +99,16 @@ vehicle_labels = {
 }
 
 with st.form("breadcrumb_form"):
-    vehicle_id = st.selectbox("Vehicle", list(vehicle_labels), format_func=vehicle_labels.get)
+    vehicle_id = st.selectbox("Vehicle", list(vehicle_labels), format_func=vehicle_labels.get, key="breadcrumb_vehicle")
     start_row = st.columns(2)
-    start_date = start_row[0].date_input("Start date", date(2025, 11, 4))
-    start_time = start_row[1].time_input("Start time (UTC)", time(13, 0), step=60)
+    start_date = start_row[0].date_input("Start date", key="breadcrumb_start_date")
+    start_time = start_row[1].time_input("Start time (UTC)", step=60, key="breadcrumb_start_time")
     end_row = st.columns(2)
-    end_date = end_row[0].date_input("End date", date(2025, 11, 4))
-    end_time = end_row[1].time_input("End time (UTC)", time(15, 0), step=60)
-    show_trail = st.form_submit_button("Show breadcrumb", type="primary")
+    end_date = end_row[0].date_input("End date", key="breadcrumb_end_date")
+    end_time = end_row[1].time_input("End time (UTC)", step=60, key="breadcrumb_end_time")
+    buttons = st.columns([2, 1, 3])
+    show_trail = buttons[0].form_submit_button("Show breadcrumb", type="primary")
+    buttons[1].form_submit_button("Clear", on_click=clear_search)
 
 if show_trail:
     start_ts = datetime.combine(start_date, start_time)
@@ -116,15 +138,37 @@ if not pings:
 
 
 trip_ids = list(dict.fromkeys(ping["trip_id"] for ping in pings))
-trip_text = ",".join(str(trip_id) if trip_id is not None else "none" for trip_id in trip_ids)
+trip_text = ", ".join(str(trip_id) if trip_id is not None else "none" for trip_id in trip_ids)
 
+trips_table_key = f"breadcrumb_trips_{query}"
+selection = st.session_state.get(trips_table_key)
+selected_rows = selection.selection.rows if selection else []
+selected_trip = trip_ids[selected_rows[0]] if selected_rows else None
 
 summary = st.columns(3)
 summary[0].metric("Vehicle", vehicle_id)
 summary[1].metric("Trip ID" if len(trip_ids) == 1 else "Trip IDs", trip_text)
 summary[2].metric("Pings", len(pings))
 
-show_map(pings)
+show_map(pings, selected_trip)
+
+st.subheader("Trips")
+st.caption("Click a trip to see only that route on the map. Click it again to see all trips.")
+st.dataframe(
+    [
+        {
+            "Trip ID": trip_id,
+            "Start (UTC)": next(ping["ts"] for ping in pings if ping["trip_id"] == trip_id),
+            "End (UTC)": [ping["ts"] for ping in pings if ping["trip_id"] == trip_id][-1],
+            "Pings": sum(1 for ping in pings if ping["trip_id"] == trip_id)
+        }
+        for trip_id in trip_ids
+    ],
+    hide_index=True,
+    on_select="rerun",
+    selection_mode="single-row",
+    key=trips_table_key
+)
 
 st.subheader("Pings in the breadcrumb")
 st.dataframe(
@@ -139,6 +183,7 @@ st.dataframe(
             "Longitude": ping["geometry"]["coordinates"][0]
         }
         for ping in pings
+        if selected_trip is None or ping["trip_id"] == selected_trip
     ],
     hide_index=True
 )
