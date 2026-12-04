@@ -89,6 +89,14 @@ class PingHandler:
         return dao.get_vehicle_pings(vehicle_id, limit=limit, offset=offset, from_ts=from_ts, to_ts=to_ts)
 
     # ==========================================
+    # GET /api/v1/location-pings/daily-count
+    # ==========================================
+    
+    def get_daily_ping_count(self):
+        dao = PingDAO()
+        return PingDAO().get_daily_ping_count()
+     
+    # ==========================================
     # GET /api/v1/location-pings/latest
     # ==========================================
 

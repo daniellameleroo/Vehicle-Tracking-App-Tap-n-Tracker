@@ -41,7 +41,9 @@ app.add_exception_handler(
 )
 
 
-# 5.1 Vehicle
+# ==========================================
+# VEHICLE ENDPOINTS
+# ==========================================
 
 @app.post("/api/v1/vehicles", status_code=201, response_description="Vehicle was created successfully.")
 async def create_vehicle(new_vehicle: Vehicle):
@@ -74,6 +76,13 @@ async def delete_vehicle(vehicle_id: Annotated[int, Path(gt=0)]):
 async def get_vehicle_current_location(vehicle_id: int):
     return VehicleHandler().get_vehicle_current_location(vehicle_id)
 
+@app.get("/api/v1/vehicles/{vehicle_id}/breadcrumb", status_code=200, response_description="Vehicle breadcrumb trail returned.")
+async def get_vehicle_breadcrumbs(vehicle_id: int, start_ts: datetime, end_ts: datetime):
+    return VehicleHandler().get_vehicle_breadcrumbs(vehicle_id, start_ts, end_ts)
+
+# ==========================================
+# DRIVER ENDPOINTS
+# ==========================================
 
 @app.get("/api/v1/drivers")
 async def get_drivers(
@@ -198,6 +207,10 @@ async def delete_road(road_id: int):
 # ==========================================
 # PING SEGMENTS ENDPOINTS
 # ==========================================
+
+@app.get("/api/v1/location-pings/daily-count", status_code=200, response_description="Daily ping counts returned successfully.")
+async def get_daily_ping_count():
+    return PingHandler().get_daily_ping_count()
 
 @app.get("/api/v1/location-pings")
 async def list_location_pings(

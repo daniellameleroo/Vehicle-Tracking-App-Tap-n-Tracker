@@ -574,6 +574,25 @@ class PingDAO:
 
         return row is not None
 
+    def get_daily_ping_count(self):
+        conn = self.pool.getconn()
+        cursor = conn.cursor(cursor_factory=DictCursor)
+
+        query = """
+                select ts::date as day, count(ping_id) as count from location_ping group by day order by day;
+                """
+        cursor.execute(query)
+        result = cursor.fetchall()
+
+        cursor.close()
+        self.pool.putconn(conn)
+
+        formatted_result = []
+        for row in result:
+            item = dict(row)
+            formatted_result.append(item)
+
+        return formatted_result
  # ==========================================
     # GET /api/v1/location-pings/latest
     # ==========================================
