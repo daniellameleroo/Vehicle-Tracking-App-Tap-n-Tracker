@@ -25,7 +25,13 @@ def login(username, password):
     return post("/auth/login", {"username": username, "password": password})
 
 
+def get_latest_pings(bbox=None):
+    params = {}
 
+    if bbox is not None:
+        params["bbox"] = bbox
+
+    return get("/parking-areas", params=params)
 
 
 def get_parking_areas(bbox=None, limit=1000, offset=0):
@@ -34,11 +40,6 @@ def get_parking_areas(bbox=None, limit=1000, offset=0):
         "offset": offset
     }
 
-    if bbox is not None:
-        params["bbox"] = bbox
-
-    return get("/parking-areas", params=params)
-
-
 def get_parking_area_by_id(parking_area_id):
     return get(f"/parking-areas/{parking_area_id}")
+    return get("/location-pings/latest", params=params)
