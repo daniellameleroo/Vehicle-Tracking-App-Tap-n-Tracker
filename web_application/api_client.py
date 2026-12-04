@@ -23,3 +23,11 @@ def signup(username, password):
 
 def login(username, password):
     return post("/auth/login", {"username": username, "password": password})
+
+def get_latest_pings(bbox=None):
+    params = {}
+
+    if bbox is not None:
+        params["bbox"] = bbox
+
+    return get("/location-pings/latest", params=params)
