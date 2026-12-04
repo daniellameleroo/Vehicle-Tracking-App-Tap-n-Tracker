@@ -1,3 +1,4 @@
+from datetime import timezone
 from dao.vehicles import VehicleDAO, Vehicle, UpdateVehicle
 from utils.utils import get_current_timestamp, format_rfc3339, format_geojson
 from fastapi import HTTPException, Request
@@ -199,11 +200,18 @@ class VehicleHandler:
                 status_code=404,
                 detail="vehicle_id does not exist."
             )
+        elif start_ts.tzinfo is None or end_ts.tzinfo is None:
+            raise HTTPException(
+                status_code=400,
+                detail="start_ts and end_ts must include a timezone."
+            )
         elif start_ts >= end_ts:
             raise HTTPException(
                 status_code=400,
                 detail="end_ts must be greater than start_ts."
             )
 
+        start_ts = start_ts.astimezone(timezone.utc).replace(tzinfo=None)
+        end_ts = end_ts.astimezone(timezone.utc).replace(tzinfo=None)
         result = dao.get_vehicle_breadcrumbs(vehicle_id, start_ts, end_ts)
         return result

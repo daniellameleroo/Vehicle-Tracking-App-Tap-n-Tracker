@@ -579,7 +579,7 @@ class PingDAO:
         cursor = conn.cursor(cursor_factory=DictCursor)
 
         query = """
-                select date_trunc('day', ts) as day, count(ping_id) as count from location_ping group by day order by day;
+                select ts::date as day, count(ping_id) as count from location_ping group by day order by day;
                 """
         cursor.execute(query)
         result = cursor.fetchall()

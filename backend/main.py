@@ -208,7 +208,7 @@ async def delete_road(road_id: int):
 # PING SEGMENTS ENDPOINTS
 # ==========================================
 
-@app.get("/api/v1/location-pings/daily-count", status_code=201, response_description="Daily ping counts returned successfully.")
+@app.get("/api/v1/location-pings/daily-count", status_code=200, response_description="Daily ping counts returned successfully.")
 async def get_daily_ping_count():
     return PingHandler().get_daily_ping_count()
 
