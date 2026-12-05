@@ -19,6 +19,7 @@ def load_vehicles():
     return data["items"]
 
 
+@st.cache_data(ttl=300)
 
 def load_breadcrumb(vehicle_id, start_ts, end_ts):
     status, data = api_client.get(f"/vehicles/{vehicle_id}/breadcrumb", {

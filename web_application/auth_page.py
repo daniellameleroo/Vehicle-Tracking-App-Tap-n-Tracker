@@ -38,6 +38,8 @@ def show_auth_page():
             else:
                 status, data = api_client.signup(new_username, new_password)
                 if status == 201:
-                    st.success("Account created. You can log in now.")
+                    st.session_state["user"] = data
+                    st.session_state["welcome"] = f"Account created. Welcome, {data['username']}!"
+                    st.rerun()
                 else:
                     st.error(data.get("detail", "Sign up failed."))
