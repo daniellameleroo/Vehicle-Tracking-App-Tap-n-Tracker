@@ -31,14 +31,16 @@ def get_latest_pings(bbox=None):
     if bbox is not None:
         params["bbox"] = bbox
 
-    return get("/parking-areas", params=params)
+    return get("/location-pings/latest", params=params)
 
 
 def get_parking_areas(bbox=None, limit=1000, offset=0):
     params = {
         "limit": limit,
         "offset": offset
+        
     }
+    return get("/parking-areas", params=params)
 
 def get_parking_area_by_id(parking_area_id):
     return get(f"/parking-areas/{parking_area_id}")
