@@ -9,6 +9,9 @@ if "user" not in st.session_state:
     show_auth_page()
     st.stop()
 
+if "welcome" in st.session_state:
+    st.toast(st.session_state.pop("welcome"), icon=":material/check_circle:")
+
 with st.sidebar:
     st.write(f"Logged in as **{st.session_state['user']['username']}**")
     if st.button("Log out"):
