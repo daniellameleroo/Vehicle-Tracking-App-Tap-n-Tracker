@@ -611,3 +611,100 @@ The deployed API can be checked using read-only GET requests.
 - [x] Complete endpoint validation and regression testing.
 - [x] Verify all API responses against the Phase II specification.
 - [x] Confirm final production database configuration.
+
+12. Phase III – Web Application Development
+Project Overview
+Phase III extends the Car Tracking Project with a web application built using Streamlit. The application provides an interactive interface for accessing vehicle location information, road segments, parking areas, and user authentication through the REST API developed in Phase II.
+Live Deployment
+Service	URL
+Streamlit Web Application	Open application
+FastAPI Documentation	Swagger UI
+GitHub Classroom Repository	Group 8
+
+
+System Architecture
+Streamlit Web Application
+          |
+          | HTTP requests / JSON
+          v
+FastAPI REST API (/api/v1)
+          |
+          | Handler / DAO
+          v
+PostgreSQL 17 + PostGIS
+Streamlit communicates with FastAPI through HTTP requests. FastAPI handles database access using the existing PostgreSQL database hosted on Render. The frontend does not require direct database credentials.
+Frontend Directory Structure
+web_application/
+├── app.py
+├── api_client.py
+├── auth_page.py
+├── requirements.txt
+└── views/
+    ├── breadcrumb.py
+    ├── daily_pings.py
+    ├── latest_pings.py
+    ├── parking.py
+    └── roads.py
+Technologies and Dependencies
+Package	Version	Purpose
+Streamlit	1.67.0	Web application interface
+requests	2.34.2	HTTP communication with FastAPI
+folium	1.0.0	Interactive maps
+streamlit-folium	0.28.1	Folium map integration in Streamlit
+plotly	7.2.0	Interactive data visualization
+
+
+The frontend dependencies are listed in web_application/requirements.txt.
+Web Application Features
+The frontend includes views for latest vehicle location pings, daily pings, vehicle breadcrumbs, road segments, and parking areas. It also includes a user registration and login interface. The api_client.py module provides reusable HTTP request functions and reads the API base URL from the environment.
+User Authentication and Database Migration
+Phase III introduces the users table through backend/migrations/002_users.sql. The frontend communicates with the following authentication endpoints:
+Method	Endpoint	Purpose
+POST	/api/v1/auth/signup	Register a user
+POST	/api/v1/auth/login	Authenticate a user
+
+
+The migration has been applied to the Render database (dbclass_6ipx). For a new database or an existing database that has not received the migration, connect using an authorized database account and check:
+SELECT current_database(), current_user;
+SELECT to_regclass('public.users');
+If the second query returns NULL, review and execute backend/migrations/002_users.sql against the intended database. Run the second query again to verify that it returns users. If the table already exists, do not rerun the migration merely to deploy the frontend.
+Running Streamlit Locally
+From the repository root, open PowerShell. Create a virtual environment if one does not already exist:
+python -m venv .venv
+.\.venv\Scripts\python.exe -m pip install -r web_application\requirements.txt
+To use the deployed REST API:
+$env:API_BASE_URL = "https://car-tracking-api-poic.onrender.com/api/v1"
+.\.venv\Scripts\python.exe -m streamlit run web_application\app.py
+To use the local REST API instead, start FastAPI as described in Phase II and set:
+$env:API_BASE_URL = "http://localhost:8000/api/v1"
+The local Streamlit application is normally available at http://localhost:8501.
+Streamlit Deployment on Render
+The frontend is hosted as a separate Render Web Service, using the same GitHub Classroom repository as the backend.
+Setting	Configuration
+Runtime	Python 3
+Branch	main
+Root Directory	web_application
+Build Command	pip install -r requirements.txt
+Start Command	streamlit run app.py --server.address 0.0.0.0 --server.port $PORT
+Environment Variable	API_BASE_URL
+API_BASE_URL Value	https://car-tracking-api-poic.onrender.com/api/v1
+
+
+The API base URL must include /api/v1 and must not include /docs or a trailing slash. If using a free Render instance, the service may suspend after inactivity and require time to restart.
+Application Testing
+Use the deployed Streamlit application to verify the following:
+- User registration and login with an authorized test account.
+- Rejection of invalid login credentials.
+- Latest and daily vehicle location pings.
+- Vehicle breadcrumb, road segment, and parking area views.
+- Communication between Streamlit, FastAPI, and PostgreSQL.
+To verify that a test account was stored, an authorized database user can run:
+SELECT user_id, username FROM public.users;
+Do not expose passwords, password hashes, or database credentials in documentation or screenshots. Avoid modifying official production records during testing.
+Phase III Deployment Status
+- [x] Streamlit frontend deployed on Render.
+- [x] FastAPI linked to the GitHub Classroom repository.
+- [x] User table migration applied to the Render database.
+- [x] Authentication endpoints visible in Swagger UI.
+- [ ] Confirm successful end-to-end registration and login from Streamlit.
+- [ ] Confirm final regression testing of all deployed frontend views.
