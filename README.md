@@ -59,8 +59,4 @@ docker compose run --rm validate   # should end with RESULT: PASS
 
 To point at a hosted database instead, put `DATABASE_URL=<your database URL>` in a `.env` file. Never commit that file. Full setup steps are in [docs/SETUP.md](docs/SETUP.md).
 
-## Team
 
-Built with [Teammate Name](https://github.com/teammate1) and [Teammate Name](https://github.com/teammate2).
-EOF
-head -1 README.md
